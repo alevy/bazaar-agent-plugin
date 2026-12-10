@@ -122,22 +122,25 @@ function which(name, pathStr) {
 
 let CLAUDE_BIN = "claude";
 /**
- * Everything a run executes must live outside $HOME: the session's tools may not read $HOME, and
- * its Bash sandbox can't. Resolve `claude` to an absolute path (spawn looks it up on the session's
- * filtered PATH otherwise), and check node/npm/git are on that filtered PATH.
+ * `claude` is spawned by the runner (outside the session's sandbox), so it may live anywhere,
+ * including $HOME (e.g. ~/.local/bin/claude). It's resolved to an absolute path from the runner's
+ * PATH, because spawn would otherwise look it up on the session's filtered PATH. The tools the
+ * session's sandboxed Bash runs (node, npm, npx, git) must be on that filtered PATH, i.e. outside
+ * $HOME, which the sandbox can't read.
  */
 function resolveTools() {
-  const fix = "Install it outside your home directory (e.g. a system package or /usr/local), or put such a copy first on PATH. Eval sessions are denied all of $HOME.";
   const found = which("claude", process.env.PATH);
   if (!found) die("`claude` is not on PATH");
-  const real = realpathSync(found);
-  if (inHome(real)) die(`\`claude\` resolves to ${real}, inside $HOME. ${fix}`);
-  CLAUDE_BIN = real;
+  CLAUDE_BIN = found;
   const filtered = claudeEnv().PATH;
-  for (const t of ["node", "npm", "git"]) {
+  for (const t of ["node", "npm", "npx", "git"]) {
     if (which(t, filtered)) continue;
     const mine = which(t, process.env.PATH);
-    die(mine ? `\`${t}\` resolves to ${realpathSync(mine)}, inside $HOME. ${fix}` : `\`${t}\` is not on PATH`);
+    die(
+      mine
+        ? `\`${t}\` resolves to ${realpathSync(mine)}, inside $HOME. Eval sessions run Bash in a sandbox that can't read $HOME, so ${t} must be installed outside it (e.g. a system package or /usr/local) and be on PATH.`
+        : `\`${t}\` is not on PATH`,
+    );
   }
 }
 

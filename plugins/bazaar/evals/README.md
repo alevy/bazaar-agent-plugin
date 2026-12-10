@@ -32,12 +32,13 @@ Exit codes: `0` when the verdict is the expected one (PASS, unless the scenario 
 Prerequisites: `npm install` and `npm run build` in `plugins/bazaar/mcp`. The mock is its
 devDependency and the server runs from `mcp/dist/server.js`. You also need a logged-in `claude` CLI.
 
-`claude`, `node`, `npm` and `git` must be installed **outside your home directory**. Runs deny the
-session all of `$HOME`, and the Bash sandbox can't read it. The runner resolves each tool from your
-PATH. An entry inside `$HOME` is replaced by its real path when that lies outside, as with
-`~/.nix-profile`. If a tool still ends up inside `$HOME`, the runner stops with exit 2 and names the
-tool. That happens with the default native install (`~/.local/bin/claude`), nvm, and user-prefix
-npm. Use a system package or `/usr/local`, or put such a copy first on PATH.
+`node`, `npm`, `npx` and `git` must be installed **outside your home directory**. The session's
+Bash runs them in a sandbox that can't read `$HOME`. The runner resolves them on the session's PATH,
+where an entry inside `$HOME` is replaced by its real path when that lies outside, as with
+`~/.nix-profile`. If one still resolves only inside `$HOME`, which happens with nvm or user-prefix
+npm, the runner stops with exit 2 and names the tool. Use a system package or `/usr/local`, or put
+such a copy first on PATH. `claude` itself may live anywhere, including the default
+`~/.local/bin/claude`: the runner launches it by absolute path, outside the sandbox.
 Each user turn costs one `claude -p` session plus one judge call. A single-turn smoke scenario costs
 about $0.10.
 

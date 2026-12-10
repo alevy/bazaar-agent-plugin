@@ -1,9 +1,17 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer as createHttpServer } from "node:http";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { MockProcess, mockEntry } from "../src/dev/mock-process.js";
+import { networkInterfaces, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { MockProcess, mockEntry, type MockStartOptions } from "../src/dev/mock-process.js";
+
+const MCP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // The mock validates emails with Joi's TLD list, so use example.com here.
 const OWNER = "owner@example.com";
@@ -17,7 +25,7 @@ async function tempDir(): Promise<string> {
   return d;
 }
 
-async function start(extra: { preferredPort?: number } = {}): Promise<MockProcess> {
+async function start(extra: Pick<MockStartOptions, "preferredPort" | "onPortPicked"> = {}): Promise<MockProcess> {
   const m = await MockProcess.start({
     appId: "local-demo",
     appUrl: "http://localhost:5173/",
@@ -67,7 +75,15 @@ describe("mockEntry", () => {
   it("resolves a runnable command", () => {
     const e = mockEntry();
     expect(e.command).toBe(process.execPath);
-    expect(e.args[0]).toMatch(/mock\.js$/);
+    expect(e.args[0]).toMatch(/mock-launcher\.mjs$/);
+    expect(e.args[1]).toMatch(/mock\.js$/);
+  });
+
+  it("the bundled dist/mock.js matches the installed @bzr/bazaar-mock version", () => {
+    const dist = join(MCP_DIR, "dist");
+    if (!existsSync(join(dist, "mock.js"))) return; // not built: the dependency's bin is used
+    const pkg = createRequire(import.meta.url)("@bzr/bazaar-mock/package.json") as { version: string };
+    expect(readFileSync(join(dist, "mock.version"), "utf8").trim()).toBe(pkg.version);
   });
 });
 
@@ -78,7 +94,8 @@ describe("MockProcess", () => {
     const token = await devLogin(m.url, OWNER);
     expect(token.length).toBeGreaterThan(20);
     const log = await readFile(join(m.cwd, "mock.log"), "utf8");
-    expect(typeof log).toBe("string");
+    expect(log).toContain("Running mock Bazaar server at");
+    expect(log).toContain("App ID is local-demo");
   });
 
   it("uses the preferred port when free, and another port when it is taken", async () => {
@@ -117,4 +134,98 @@ describe("MockProcess", () => {
     expect(exits).toHaveLength(1);
     await m.stop(); // idempotent
   });
+});
+
+describe("MockProcess port safety", () => {
+  it("never hands out a foreign server that took the port after it was picked", async () => {
+    const foreign = createHttpServer((_req, res) => res.writeHead(401).end("{}"));
+    let stolen = -1;
+    const m = await start({
+      onPortPicked: async (port: number) => {
+        if (stolen !== -1) return;
+        stolen = port;
+        await new Promise<void>((r) => foreign.listen(port, "127.0.0.1", () => r()));
+      },
+    });
+    try {
+      expect(stolen).toBeGreaterThan(0);
+      expect(m.port).not.toBe(stolen);
+      await devLogin(m.url, "third@example.com");
+    } finally {
+      await new Promise((r) => foreign.close(r));
+    }
+  });
+
+  it("listens on loopback only", async (ctx) => {
+    const ip = Object.values(networkInterfaces())
+      .flat()
+      .find((a) => a && a.family === "IPv4" && !a.internal)?.address;
+    if (!ip) ctx.skip();
+    const m = await start();
+    await expect(
+      fetch(`http://${ip}:${m.port}/api/v1/apps`, { signal: AbortSignal.timeout(2000) }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("MockProcess when its parent dies", () => {
+  const parentFile = join(MCP_DIR, "src", "dev", `.tmp-parent-${process.pid}.mjs`);
+
+  afterAll(async () => {
+    await rm(parentFile, { force: true });
+  });
+
+  async function runParent(): Promise<{ parent: ReturnType<typeof spawn>; mockPid: number }> {
+    if (!existsSync(parentFile)) {
+      // Bundle next to mock-process.ts so mockEntry finds the launcher and the mock as from source.
+      await build({
+        stdin: {
+          contents: `
+            import { MockProcess } from "./mock-process.ts";
+            const m = await MockProcess.start({ appId: "p", appUrl: "http://localhost:5173/",
+              redirectUris: [], ownerEmail: "o@example.com", cwd: process.argv[2] });
+            console.log(JSON.stringify({ pid: m.pid }));
+            setInterval(() => {}, 1000);`,
+          resolveDir: join(MCP_DIR, "src", "dev"),
+          loader: "ts",
+        },
+        outfile: parentFile,
+        bundle: true,
+        platform: "node",
+        format: "esm",
+        logLevel: "silent",
+      });
+    }
+    const parent = spawn(process.execPath, [parentFile, await tempDir()], { stdio: ["ignore", "pipe", "inherit"] });
+    const mockPid = await new Promise<number>((resolve, reject) => {
+      let buf = "";
+      parent.stdout!.on("data", (c: Buffer) => {
+        buf += c.toString();
+        const line = buf.split("\n")[0];
+        if (buf.includes("\n")) resolve((JSON.parse(line) as { pid: number }).pid);
+      });
+      parent.once("exit", () => reject(new Error("parent exited before starting the mock")));
+    });
+    return { parent, mockPid };
+  }
+
+  async function goneWithin(pid: number, ms: number): Promise<boolean> {
+    const deadline = Date.now() + ms;
+    while (Date.now() < deadline) {
+      if (!alive(pid)) return true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return !alive(pid);
+  }
+
+  for (const sig of ["SIGTERM", "SIGKILL"] as const) {
+    it(`the mock is gone after the parent gets ${sig}`, async () => {
+      const { parent, mockPid } = await runParent();
+      expect(alive(mockPid)).toBe(true);
+      parent.kill(sig);
+      const gone = await goneWithin(mockPid, 5000);
+      if (!gone) process.kill(mockPid, "SIGKILL");
+      expect(gone).toBe(true);
+    });
+  }
 });

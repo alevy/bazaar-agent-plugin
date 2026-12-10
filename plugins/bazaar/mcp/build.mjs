@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { cpSync, rmSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -35,3 +35,8 @@ cpSync(join(mockDir, "dist/frontend"), "dist/frontend", {
   filter: (src) => !src.endsWith(".tsbuildinfo"),
 });
 cpSync(join(mockDir, "LICENSE"), "dist/mock.LICENSE");
+// Ties the mock's life to the server's and binds it to loopback (see the file).
+cpSync("src/dev/mock-launcher.mjs", "dist/mock-launcher.mjs");
+// Lets a test catch a dist/mock.js left over from another @bzr/bazaar-mock version.
+const mockVersion = JSON.parse(readFileSync(join(mockDir, "package.json"), "utf8")).version;
+writeFileSync("dist/mock.version", mockVersion + "\n");

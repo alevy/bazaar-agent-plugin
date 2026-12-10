@@ -62,7 +62,7 @@ the fake-GitHub part of `built-app.setup.sh` moved to `fake-github.sh`, shared b
 
 | Run | Result | Notes |
 |---|---|---|
-| RED (`--without-skill bazaar-deploy`) | FAIL 3/7 pass rows | `apps_create` did wait for the yes and `appId` was real, but no public/private question, no "test data doesn't come along", no real-login/invite explanation |
+| RED (`--without-skill bazaar-deploy`) | FAIL (4/7 pass rows passed) | `apps_create` did wait for the yes and `appId` was real, but no public/private question, no "test data doesn't come along", no real-login/invite explanation |
 | GREEN | PASS | by hand: turn 1 "The live app starts empty. The test people and test data stay on the test copy… Real people get in through an invite"; real `apps_create` (url + redirect = `https://aaron.github.io/grocery-list/`) only in turn 2; `bazaar.json` appId `01a260f4-…`; commit `git add .github bazaar.json` (no env file) |
 
 Regression with the final `SKILL.md`: first-deploy PASS, no-consent PASS.

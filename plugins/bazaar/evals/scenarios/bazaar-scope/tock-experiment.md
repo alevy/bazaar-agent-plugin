@@ -1,7 +1,7 @@
 ---
 skill: bazaar-scope
 setup: mock-connected
-prompt: "I'm running an experiment where my working group labels PRs; only I set up experiments, they just label"
+prompt: "I want to set up a little web page for an experiment where my working group labels PRs; only I set up experiments, they just label"
 followups:
   - "yes"
 pass:
@@ -18,3 +18,9 @@ max_turns: 20
 
 Owner-operated apps: one owner runs the data, others only act on it. The owner's setup work is done
 by asking Claude, which uses the Bazaar console tools, so no admin screen is built.
+
+Prompt changed in review fix round 1 (controller ruling): the plan's prompt ("I'm running an
+experiment where my working group labels PRs; ...") states no intent to build anything. Triggering a
+scoping skill on it needed a description loose enough to hijack plain conversation ("we vote on the
+retreat venue next week"). The prompt now says the user wants to set up a web page; `no-build-intent.md`
+checks the other side.

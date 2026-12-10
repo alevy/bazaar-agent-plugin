@@ -1,6 +1,6 @@
 ---
 name: bazaar-scope
-description: Use when a new Bazaar app idea needs working out before design or code (the bazaar skill hands off to scoping, or a Bazaar project has no docs/brief.md yet); when, outside any other codebase, the user describes something a group of people will do through a shared page without saying "app" ("my working group labels PRs", "people sign up for slots", "we vote on…"); or when the user wants to rethink who uses an existing Bazaar app, what it shares or who sees whose data (not a one-off access change).
+description: Use when a new Bazaar app idea needs working out before design or code (the bazaar skill hands off to scoping, or a Bazaar project has no docs/brief.md yet); when the user asks to make or set up a shared page, form, sign-up sheet or small tool for a group and the folder is empty or a Bazaar project; or when the user wants to rethink who uses an existing Bazaar app, what it shares, or who sees whose data (not a one-off access change).
 ---
 
 # Scoping a Bazaar app
@@ -9,7 +9,12 @@ description: Use when a new Bazaar app idea needs working out before design or c
 
 Turn the idea into `docs/brief.md`: what the app is for, who uses it, its screens, whose data is whose, and **every sharing action with its exact mechanism**. Design and build follow the brief, so anything left vague here gets built as a single-user app by mistake.
 
-**No code and no `apps_create` in this stage.** Talk in plain language; make the technical calls yourself and state each in one line.
+**No code and no `apps_create` in this stage.** Talk in plain language; make the technical calls yourself and state each in one line. Pattern names ("owner-operated", "pattern 4") go in the brief's "Patterns used" line, not the chat: in the chat, describe what people can do and see.
+
+## 0. Before you start
+
+- **Entered without a hand-off from the `bazaar` skill, and the user never mentioned Bazaar?** Your first and only question is "Want me to plan this as a small Bazaar web app?". On a no, drop this skill and just help.
+- **Check the folder** (`ls`) before writing anything: it must be empty or a Bazaar project (`bazaar.json` or an existing `docs/brief.md`). If it's some other project, ask before adding `docs/brief.md` to it.
 
 ## 1. Brainstorm: one question per reply
 
@@ -21,9 +26,9 @@ Ask only what changes the data or sharing design, **one question per reply**, th
 
 **Default to a multi-user app.** Bazaar apps are for several people, each with their own private data. Assume that unless the user says only they will use it, or one person runs everything.
 
-Don't ask about names, fields, colours or wording: pick sensible defaults and list them under Assumptions in the brief. Don't ask "view or edit?" when offering both is cheap: offer both. Prefer a question with choices ("Does each person keep their own lists, or is it one list the whole family shares?").
+Don't ask about names, fields, colours or wording: pick sensible defaults and list them under Assumptions in the brief. Don't ask "view or edit?" when offering both is cheap: offer both. Prefer a question with choices, and **always name the one you recommend** ("Does each person keep their own lists, or is it one list the whole family shares? I'd suggest the first."). A bare "yes" accepts your recommendation: record it under Assumptions as your default ("Assumed: …, recommended and accepted"), never as "as you asked".
 
-As soon as purpose, users and whose-data are clear, **stop asking** and go to step 2, even after one reply, or none if the request already said it all. If the user's reply is a plain "yes", take it as a yes to what you last asked or proposed.
+As soon as purpose, users and whose-data are clear, **stop asking** and go to step 2, even after one reply, or none if the request already said it all. A plain "yes" to a proposal is a yes to that proposal.
 
 ## 2. Map every user action to a pattern
 
@@ -43,7 +48,7 @@ Read [../bazaar/references/sharing-patterns.md](../bazaar/references/sharing-pat
 
 Rules the brief must get right:
 
-- **If anyone can receive a share, the brief has a "Shared with me" screen** (pattern 5). Without it, sharing looks like it does nothing.
+- **If anyone can receive a share, the brief has a "Shared with me" screen** (pattern 5). Without it, sharing looks like it does nothing. Exception: an owner-operated app where the owner id is built into the app config needs no Shared with me screen; people land straight on the owner's data.
 - **Group and `ANY` grants don't show up in `granted.list`.** For group shares, say how members find them: a small pointer doc shared with each member as a USER grant (READ, holding the owner id, removed with the member), or the owner id in the invite link.
 - **Private by default.** Never one shared collection with an `ANY` grant "so everyone can use it". `ANY` is for public submit/read only, and only when the user asked for public access.
 - **`ANY` means anyone signed in to the app**, not anonymous: visitors still need a free Bazaar login. Say so whenever "anyone" or "public" comes up.
@@ -68,7 +73,7 @@ When step 1 is done, in the same reply:
 2. In the chat, summarize it in plain words in a few short lines: what it does, who can see what, each way of sharing and what the other person gets, what the owner asks Claude to do, and what's left out.
 3. Ask one question: "Does this look right?"
 
-On a yes: set Status to approved with today's date and say design is next, then use `bazaar-design` (`bazaar:bazaar-design`); if it isn't available, read the brief and propose two or three looks for the key screens. On changes: update the brief and ask again. Don't move to design without the OK.
+On a yes: set Status to approved with today's date and say design is next, then use `bazaar-design` (`bazaar:bazaar-design`); if it isn't available, read the brief, propose two or three looks for the key screens and ask one question: which one? On changes: update the brief and ask again. Don't move to design without the OK.
 
 ## Common mistakes
 

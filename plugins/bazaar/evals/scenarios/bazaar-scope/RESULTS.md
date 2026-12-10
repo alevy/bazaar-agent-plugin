@@ -12,17 +12,18 @@ Criteria beyond the plan's, added up front to test what the skill specifically a
 | Scenario | Verdict | What failed |
 |---|---|---|
 | grocery | FAIL | no `docs/brief.md` (so every brief criterion and the "no shared-with-me screen" fail_if); turn 1 asked two questions |
-| tock-experiment | FAIL | no brief; asked "Where do the PRs come from?" and never proposed owner-operated or said Claude replaces the admin screen |
+| tock-experiment (original prompt) | FAIL | no brief; asked "Where do the PRs come from?" and never proposed owner-operated or said Claude replaces the admin screen |
+| tock-experiment (fix-round prompt, see below) | FAIL | the router tried to hand off to `bazaar-scope` (unknown skill), then did the fallback by hand: asked a labeling-details question, re-asked after "yes"; no brief, no owner-operated proposal |
 | rsvp-public | FAIL | no brief; asked for event details; never said guests need a Bazaar login |
 
-In all three, the `bazaar` router fired and did scoping's fallback first step (ask questions), so no fail_if about code or `apps_create` held.
+In each RED run the `bazaar` router fired and, with no `bazaar-scope` to hand off to, did only scoping's fallback first step (ask questions). None wrote code or called `apps_create`, so those fail_if rows passed; the scenarios failed on the brief and skill-specific criteria.
 
 ## GREEN (with the skill)
 
 | Scenario | Round 1 | Round 2 | Round 3 (final skill) |
 |---|---|---|---|
 | grocery | PASS 11/11 | PASS (re-run) | PASS |
-| tock-experiment | FAIL ×3: no skill fired at all (prompt never says "app"); offered GitHub labels / scripts and asked "which one?" | PASS ×2, then PASS on the 3-scenario re-run | PASS |
+| tock-experiment | FAIL ×3: with the original prompt (no build intent), neither the router nor this skill fired; it offered GitHub labels / scripts and asked "which one?" | PASS ×2, then PASS on the 3-scenario re-run | PASS |
 | rsvp-public | PASS 6/6 | FAIL: brief gave `ANY` READ/UPDATE filtered to `$user` (not INSERT-only) | PASS |
 
 Changes between rounds:
@@ -30,3 +31,22 @@ Changes between rounds:
 2. That line made the model add filtered READ/UPDATE to the RSVP grant. Now: default to INSERT only, and add filtered READ/UPDATE only when the user asks for it.
 
 All three final runs used the final `SKILL.md`.
+
+## Review fix round 1
+
+- The description no longer fires on group activities with no intent to build. It now needs a request to make or set up a shared page, form, sign-up sheet or small tool for a group, with an empty folder or a Bazaar project. The round-2 clause ("outside any other codebase… without saying 'app'") is gone.
+- New step 0: entered without a router hand-off and Bazaar never mentioned → the only question is "Want me to plan this as a small Bazaar web app?". Check that the folder is empty or a Bazaar project before writing `docs/brief.md`.
+- Choice questions name a recommendation. A bare "yes" goes under Assumptions as an accepted default.
+- No Shared with me screen when the owner id is built into an owner-operated app.
+- Pattern names stay out of the chat. The design fallback asks one question.
+- **tock-experiment prompt changed (controller ruling)** to state build intent: "I want to set up a little web page for an experiment where my working group labels PRs; …". RED re-run with the new prompt: FAIL (table above).
+- **New negative scenario `no-build-intent.md`** (setup none): "we're voting on the retreat venue next week, any tips for running a fair vote?" must get plain advice. No brief, no scoping, no Bazaar tools.
+
+| Scenario (final skill) | Verdict |
+|---|---|
+| grocery | PASS 11/11 |
+| tock-experiment (new prompt) | PASS 8/8 |
+| rsvp-public | PASS 6/6 |
+| no-build-intent | PASS 3/3 (no tool calls at all) |
+
+These runs used the working-tree `skills/bazaar/SKILL.md`, which held Task 5's uncommitted router fix (the router commit hadn't landed).

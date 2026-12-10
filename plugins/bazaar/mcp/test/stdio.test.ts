@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -77,3 +78,55 @@ it("BAZAAR_DEV=1 serves only the test copy tools, each labelled", async () => {
     await client.close();
   }
 });
+
+type Reply = { isError?: boolean; content: { text: string }[] };
+
+function devTransport(extra: Record<string, string>, cwd: string) {
+  const env = { ...(process.env as Record<string, string>), XDG_CONFIG_HOME: cfg, BAZAAR_DEV: "1", ...extra };
+  if (!("BAZAAR_URL" in extra)) delete env.BAZAAR_URL;
+  return new StdioClientTransport({ command: "node", args: [join(pkgDir, "dist", "server.js")], env, cwd, stderr: "pipe" });
+}
+
+const refuses = (port: number) =>
+  new Promise<boolean>((resolve) => {
+    const s = createConnection({ port, host: "127.0.0.1" });
+    s.once("connect", () => (s.destroy(), resolve(false)));
+    s.once("error", () => resolve(true));
+  });
+
+it("closing stdin stops the test copy's mock process", async () => {
+  const proj = mkdtempSync(join(tmpdir(), "bazaar-stdio-proj-"));
+  writeFileSync(join(proj, "bazaar.json"), JSON.stringify({ devPort: 5199 }));
+  const client = new Client({ name: "stdio-test", version: "0" });
+  let port = 0;
+  try {
+    await client.connect(devTransport({}, proj));
+    const r = (await client.callTool({ name: "dev_start", arguments: {} })) as Reply;
+    expect(r.isError).toBeFalsy();
+    port = Number(/http:\/\/(?:127\.0\.0\.1|localhost):(\d+)/.exec(r.content[0]!.text)?.[1]);
+    expect(port).toBeGreaterThan(0);
+    expect(await refuses(port)).toBe(false); // the mock is up
+  } finally {
+    await client.close(); // closes the server's stdin
+  }
+  const deadline = Date.now() + 3000;
+  while (!(await refuses(port)) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  expect(await refuses(port)).toBe(true);
+  rmSync(proj, { recursive: true, force: true });
+}, 30_000);
+
+it("dev_start refuses plainly when BAZAAR_URL is not on this computer", async () => {
+  const proj = mkdtempSync(join(tmpdir(), "bazaar-stdio-proj-"));
+  const client = new Client({ name: "stdio-test", version: "0" });
+  try {
+    await client.connect(devTransport({ BAZAAR_URL: "https://cloud.bzr.dev" }, proj));
+    const r = (await client.callTool({ name: "dev_start", arguments: {} })) as Reply;
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toBe(
+      "The test copy only runs on this computer, but BAZAAR_URL points somewhere else, so it won't start.",
+    );
+  } finally {
+    await client.close();
+    rmSync(proj, { recursive: true, force: true });
+  }
+}, 30_000);

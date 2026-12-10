@@ -4,7 +4,7 @@ import type { App, Me } from "../bazaar-client/types.js";
 import { BazaarToolError } from "../errors.js";
 import type { AuthProvider, ConnectState } from "../auth/provider.js";
 import { MockProcess } from "./mock-process.js";
-import { addressesFor, emailFor, handleFor, isYou, requireSlug, YOU } from "./people.js";
+import { addressesFor, emailFor, handleFor, isYou, requireSlug, slug, YOU } from "./people.js";
 
 /** Where the mock usually listens; another free port is used if it's taken. */
 export const DEFAULT_MOCK_PORT = 3377;
@@ -48,13 +48,15 @@ export function mockAppId(projectDir: string): string {
 
 /**
  * The dashboard as a test person sees it in the test copy: the test app is the only app (each
- * person works in their own data in it), and the user's name reads as the test person's.
+ * person works in their own data in it), read live with the owner's login, and the user's name
+ * reads as the test person's.
  */
 class DevDashboardClient extends DashboardClient {
   constructor(
     baseUrl: string,
     token: string,
-    private readonly testApp: App,
+    private readonly appId: string,
+    private readonly liveApp: () => Promise<App>,
     private readonly person: Person,
   ) {
     super(baseUrl, token);
@@ -65,12 +67,12 @@ class DevDashboardClient extends DashboardClient {
   }
 
   override async listApps(): Promise<App[]> {
-    return [this.testApp];
+    return [await this.liveApp()];
   }
 
   override async getApp(id: string): Promise<App> {
-    if (id !== this.testApp.id) throw new BazaarToolError("not_found", `the test copy only has the app ${this.testApp.id}`);
-    return this.testApp;
+    if (id !== this.appId) throw new BazaarToolError("not_found", `the test copy only has the app ${this.appId}`);
+    return this.liveApp();
   }
 }
 
@@ -82,7 +84,7 @@ export class DevMockProvider implements AuthProvider {
   readonly projectDir: string;
   private mock?: MockProcess;
   private devPort = 0;
-  private app?: App;
+  private appId = "";
   private people: Person[] = [];
   private acting = YOU;
   private sessions = new Map<string, { token: string; dataUri: string }>();
@@ -110,6 +112,11 @@ export class DevMockProvider implements AuthProvider {
     return this.reset;
   }
 
+  /** The app's dev server port the addresses use (0 when not running). */
+  get port(): number {
+    return this.mock ? this.devPort : 0;
+  }
+
   private requireMock(): MockProcess {
     if (this.mock) return this.mock;
     throw new BazaarToolError("bad_request", this.reset ? RESET_MESSAGE : NOT_STARTED_MESSAGE);
@@ -119,15 +126,36 @@ export class DevMockProvider implements AuthProvider {
     const mock = this.requireMock();
     return {
       mockUrl: mock.url,
-      appId: this.app!.id,
+      appId: this.appId,
       people: this.people.map(({ name, id, email, addresses }) => ({ name, id, email, addresses })),
     };
   }
 
-  /** Start the mock with these people ("you" is always first). If it's already up, returns its state unchanged. */
+  /** The test app as the mock has it now, read with the owner's login. */
+  private async liveApp(): Promise<App> {
+    const mock = this.requireMock();
+    return new DashboardClient(mock.url, this.people[0]!.token).getApp(this.appId);
+  }
+
+  /** Register these addresses on the test app, keeping every redirect URI it already has. */
+  private async registerAddresses(mock: MockProcess, addresses: string[]): Promise<void> {
+    const current = (await this.liveApp()).redirectUris;
+    const merged = [...current, ...addresses.filter((a) => !current.includes(a))];
+    if (merged.length === current.length) return;
+    await mock.updateRedirectUris(merged, this.people[0]!.token);
+  }
+
+  /**
+   * Start the mock with these people ("you" is always first). If it's already up, people are left
+   * as they are (add them with addPeople); a different devPort re-registers everyone's addresses
+   * for that port.
+   */
   start(people: string[], devPort: number): Promise<DevState> {
     return this.serial(async () => {
-      if (this.mock) return this.state();
+      if (this.mock) {
+        if (devPort !== this.devPort) await this.changePort(this.mock, devPort);
+        return this.state();
+      }
       const configured = process.env.BAZAAR_URL;
       if (configured && !isLoopbackUrl(configured)) {
         throw new BazaarToolError(
@@ -146,6 +174,13 @@ export class DevMockProvider implements AuthProvider {
         preferredPort: DEFAULT_MOCK_PORT,
         cwd: join(this.projectDir, ".bazaar-dev", "mock"),
       });
+      let exited = false;
+      mock.onExit(() => {
+        exited = true;
+        if (this.mock !== mock) return;
+        this.clear();
+        this.reset = true;
+      });
       if (!isLoopbackUrl(mock.url)) {
         await mock.stop();
         throw new BazaarToolError("local", "The test copy must run on this computer only.");
@@ -153,25 +188,32 @@ export class DevMockProvider implements AuthProvider {
       try {
         const loggedIn: Person[] = [];
         for (const n of names) loggedIn.push(await this.login(mock.url, n, addresses[n]!));
-        const owner = loggedIn[0]!;
-        const app = await new DashboardClient(mock.url, owner.token).getApp(appId);
+        if (exited) throw new BazaarToolError("local", "The test copy stopped while starting. Run dev_start again.");
         this.mock = mock;
-        this.app = app;
+        this.appId = appId;
         this.people = loggedIn;
         this.devPort = devPort;
         this.acting = YOU;
         this.sessions.clear();
-        mock.onExit(() => {
-          if (this.mock !== mock) return;
-          this.clear();
-          this.reset = true;
-        });
         return this.state();
       } catch (e) {
         await mock.stop();
         throw e;
       }
     });
+  }
+
+  /** Point everyone's addresses at a new dev server port; old redirect URIs stay registered. */
+  private async changePort(mock: MockProcess, devPort: number): Promise<void> {
+    const addresses = addressesFor(
+      this.people.map((p) => p.name),
+      devPort,
+    );
+    await this.registerAddresses(mock, this.people.flatMap((p) => addresses[p.name]!));
+    if (this.mock !== mock) throw new BazaarToolError("bad_request", RESET_MESSAGE);
+    for (const p of this.people) p.addresses = addresses[p.name]!;
+    this.devPort = devPort;
+    this.sessions.clear();
   }
 
   /** Add test people to the running mock: logs them in and registers their addresses. No restart. */
@@ -181,22 +223,23 @@ export class DevMockProvider implements AuthProvider {
       const fresh: string[] = [];
       for (const n of names) {
         const s = requireSlug(n);
-        if (this.people.some((p) => requireSlug(p.name) === s) || fresh.some((f) => requireSlug(f) === s)) continue;
+        if (this.people.some((p) => slug(p.name) === s) || fresh.some((f) => slug(f) === s)) continue;
         fresh.push(n.trim());
       }
       if (!fresh.length) return this.state();
       const addresses = addressesFor(fresh, this.devPort);
       const added: Person[] = [];
       for (const n of fresh) added.push(await this.login(mock.url, n, addresses[n]!));
-      const all = [...this.people, ...added];
-      await mock.updateRedirectUris(
-        all.flatMap((p) => p.addresses),
-        this.people[0]!.token,
-      );
-      this.people = all;
-      this.app = { ...this.app!, redirectUris: all.flatMap((p) => p.addresses) };
+      await this.registerAddresses(mock, added.flatMap((p) => p.addresses));
+      if (this.mock !== mock) throw new BazaarToolError("bad_request", RESET_MESSAGE);
+      this.people = [...this.people, ...added];
       return this.state();
     });
+  }
+
+  /** The names among these that aren't test people yet. */
+  unknown(names: string[]): string[] {
+    return names.filter((n) => !this.find(n));
   }
 
   /** Later data, sharing and group calls act as this person. */
@@ -229,18 +272,19 @@ export class DevMockProvider implements AuthProvider {
 
   private clear(): void {
     this.mock = undefined;
-    this.app = undefined;
+    this.appId = "";
     this.people = [];
     this.sessions.clear();
     this.acting = YOU;
   }
 
+  /** By full name ("Dana (host)"), else by slug ("dana"); nothing for a name without letters. */
   private find(name: string): Person | undefined {
-    const s = name.trim().toLowerCase();
-    return (
-      this.people.find((p) => p.name.toLowerCase() === s) ??
-      this.people.find((p) => requireSlug(p.name) === (requireSlug(name) || s))
-    );
+    const full = name.trim().toLowerCase();
+    const byName = this.people.find((p) => p.name.toLowerCase() === full);
+    if (byName) return byName;
+    const s = slug(name);
+    return s ? this.people.find((p) => slug(p.name) === s) : undefined;
   }
 
   private person(): Person {
@@ -270,13 +314,13 @@ export class DevMockProvider implements AuthProvider {
 
   async dashboard(): Promise<DashboardClient> {
     const p = this.person();
-    return new DevDashboardClient(this.mock!.url, p.token, this.app!, p);
+    return new DevDashboardClient(this.mock!.url, p.token, this.appId, () => this.liveApp(), p);
   }
 
   async appSession(appId: string): Promise<{ token: string; dataUri: string }> {
     const p = this.person();
-    if (appId !== this.app!.id) {
-      throw new BazaarToolError("not_found", `the test copy only has the app ${this.app!.id}`);
+    if (appId !== this.appId) {
+      throw new BazaarToolError("not_found", `the test copy only has the app ${this.appId}`);
     }
     const cached = this.sessions.get(p.name);
     if (cached) return cached;

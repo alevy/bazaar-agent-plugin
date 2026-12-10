@@ -86,6 +86,8 @@ describe("dev provider helpers", () => {
   it("sets env keys and keeps other lines", () => {
     expect(setEnv(undefined, { A: "1" })).toBe("A=1\n");
     expect(setEnv("# hi\nA=old\nB=keep\n", { A: "1", C: "3" })).toBe("# hi\nA=1\nB=keep\nC=3\n");
+    expect(setEnv("export A=old\nB=keep\nA=dup\n export A=dup2\n", { A: "1" })).toBe("export A=1\nB=keep\n");
+    expect(setEnv("B=keep\r\nA=old\r\n", { A: "1", C: "3" })).toBe("B=keep\r\nA=1\r\nC=3\r\n");
   });
 
   it("adds missing gitignore entries only", () => {
@@ -94,6 +96,12 @@ describe("dev provider helpers", () => {
       "node_modules\n.bazaar-dev\n.env.development.local\n",
     );
     expect(addIgnores("dist", [".env.development.local"])).toBe("dist\n.env.development.local\n");
+    for (const present of ["/.bazaar-dev", ".bazaar-dev", ".bazaar-dev/", "/.bazaar-dev/"]) {
+      expect(addIgnores(`${present}\n/.env.development.local\n`, [".bazaar-dev/", ".env.development.local"])).toBe(
+        `${present}\n/.env.development.local\n`,
+      );
+    }
+    expect(addIgnores("dist\r\n", [".bazaar-dev/"])).toBe("dist\r\n.bazaar-dev/\r\n");
   });
 
   it("stops the provider when stdin closes", async () => {

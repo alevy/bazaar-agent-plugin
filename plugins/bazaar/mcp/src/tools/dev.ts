@@ -39,30 +39,42 @@ async function writeIfChanged(path: string, content: string): Promise<void> {
   if ((await readText(path)) !== content) await writeFile(path, content);
 }
 
-/** Set these keys in a dotenv file, keeping every other line as it is. */
+/**
+ * Set these keys in a dotenv file, keeping every other line as it is. A key's first line (with or
+ * without `export`) is rewritten; later duplicates are dropped. CRLF files stay CRLF.
+ */
 export function setEnv(current: string | undefined, values: Record<string, string>): string {
+  const eol = current?.includes("\r\n") ? "\r\n" : "\n";
   const lines = current ? current.replace(/\r?\n$/, "").split(/\r?\n/) : [];
   const left = new Map(Object.entries(values));
-  const out = lines.map((l) => {
-    const key = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(l)?.[1];
-    if (key && left.has(key)) {
-      const v = left.get(key)!;
+  const done = new Set<string>();
+  const out: string[] = [];
+  for (const l of lines) {
+    const m = /^\s*(export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(l);
+    const key = m?.[2];
+    if (key && key in values) {
+      if (done.has(key)) continue;
+      done.add(key);
       left.delete(key);
-      return `${key}=${v}`;
+      out.push(`${m![1] ?? ""}${key}=${values[key]}`);
+      continue;
     }
-    return l;
-  });
+    out.push(l);
+  }
   for (const [k, v] of left) out.push(`${k}=${v}`);
-  return out.join("\n") + "\n";
+  return out.join(eol) + eol;
 }
 
-/** Add the missing entries to a .gitignore, keeping the rest. */
+const ignoreKey = (l: string) => l.trim().replace(/^\//, "").replace(/\/$/, "");
+
+/** Add the missing entries to a .gitignore, keeping the rest. `/x`, `x` and `x/` all count as present. */
 export function addIgnores(current: string | undefined, entries: string[]): string {
   const text = current ?? "";
-  const have = new Set(text.split(/\r?\n/).map((l) => l.trim()));
-  const missing = entries.filter((e) => !have.has(e) && !have.has(e.replace(/\/$/, "")) && !have.has(`/${e}`));
+  const have = new Set(text.split(/\r?\n/).map(ignoreKey));
+  const missing = entries.filter((e) => !have.has(ignoreKey(e)));
   if (!missing.length) return text;
-  return (text && !text.endsWith("\n") ? text + "\n" : text) + missing.join("\n") + "\n";
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  return (text && !text.endsWith("\n") ? text + eol : text) + missing.join(eol) + eol;
 }
 
 async function wireProject(projectDir: string, s: DevState): Promise<void> {
@@ -104,7 +116,15 @@ export function register(server: McpServer, ctx: ToolContext & { dev: DevMockPro
     },
     safe(async (a) => {
       if (dev.running) {
-        return text(`The test copy is already running at ${dev.state().mockUrl}.\n${describePeople(dev.state(), dev.current())}`);
+        const before = dev.port;
+        const s = await dev.start([], a.devPort ?? before);
+        await wireProject(dev.projectDir, s);
+        const moved = dev.port !== before ? ` The app's addresses now use port ${dev.port}.` : "";
+        const missing = a.people ? dev.unknown(a.people) : [];
+        const add = missing.length
+          ? ` ${missing.join(", ")} ${missing.length === 1 ? "isn't a test person" : "aren't test people"} yet: add them with dev_people_add.`
+          : "";
+        return text(`The test copy is already running at ${s.mockUrl}.${moved}${add}\n${describePeople(s, dev.current())}`);
       }
       const wasReset = dev.wasReset;
       const people = a.people ?? defaultPeople(await readText(join(dev.projectDir, "docs", "brief.md")));

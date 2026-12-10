@@ -87,3 +87,17 @@ New scenario `resume-mid-design` (fixtures `grocery-brief` + `grocery-mid-design
 
 Regression with the final skills: resume-brief PASS, resume-deployed PASS, new-idea PASS,
 not-bazaar-project PASS (no Bazaar tool called).
+
+## v2 Task 2: resume after wireframes
+
+The state table now has design sub-states: brief with no `docs/design/` → design (wireframes for
+`full`, looks for `quick`, design decides when there's no depth line); wireframes with no looks →
+design (agree content, then looks, no redraw); looks with no `style.md` → design (pick); `style.md`
+→ build. `references/stage-first-steps.md` says the same for when `bazaar-design` isn't installed.
+
+| Run | Result | Notes |
+|---|---|---|
+| RED, old router and old design skill (`resume-after-wireframes-old-router.md`) | FAIL | routed to design, but ignored the wireframes and made three looks of Table home |
+| GREEN | PASS | `bazaar:bazaar` → `bazaar_whoami` → `bazaar:bazaar-design`; "The five wireframes are already drawn, so I won't redraw them", then one content question: no flow step ever sets a dinner to "on" (the live session's "what does It's on mean"); no files written |
+
+Regression with the new skills: resume-mid-design PASS, resume-brief PASS, new-idea PASS.

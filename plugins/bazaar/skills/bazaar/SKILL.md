@@ -43,7 +43,11 @@ Otherwise go by the project state:
 | State | Next stage |
 |---|---|
 | No project | `bazaar-scope` |
-| Repo without `bazaar.json` | `bazaar-scope` (no `docs/brief.md`), `bazaar-design` (brief, no `docs/design/style.md`: design isn't finished until a look is picked, even if `look-*.html` mockups exist), else `bazaar-build` |
+| Repo without `bazaar.json`, no `docs/brief.md` | `bazaar-scope` |
+| Brief, no `docs/design/` yet | `bazaar-design`: wireframes for `Design depth: full`, looks for `quick` (no depth line: design decides) |
+| `docs/design/wireframes/`, no `docs/design/looks/` or `look-*.html` | `bazaar-design`: agree the content, then looks (don't redraw the wireframes) |
+| `look-*.html`, no `docs/design/style.md` | `bazaar-design`: pick a look |
+| Brief and `docs/design/style.md`, no `bazaar.json` | `bazaar-build` |
 | `bazaar.json` without `appId` | `bazaar-build` |
 | `appId` set, `pagesUrl` empty (built, not deployed) | `bazaar-deploy`, or `bazaar-build` to keep changing it |
 | `appId` and `pagesUrl` set (deployed) | ask what they want: change it (`bazaar-build`), fix it (`bazaar-debug`), manage data (`bazaar-console`) |

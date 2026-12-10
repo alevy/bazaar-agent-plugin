@@ -11,6 +11,8 @@ Turn the idea into `docs/brief.md`: what the app is for, who uses it and how man
 
 **No code and no `apps_create` in this stage.** Talk in plain language; make the technical calls yourself and state each in one line. Pattern names ("owner-operated", "pattern 4") go in the brief's "Patterns used" line, not the chat: in the chat, describe what people can do and see.
 
+**A hand-off note from the `bazaar` skill** (in this skill's args) that asks you to end with an offer, such as switching to the user's real Bazaar account because this session looks remote: end the reply that finishes your turn with that offer, in one line, even when you also asked a question.
+
 ## 0. Before you start
 
 - **Entered without a hand-off from the `bazaar` skill, and the user never mentioned Bazaar?** Your first and only question is "Want me to plan this as a small Bazaar web app?". On a no, drop this skill and just help.

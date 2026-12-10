@@ -143,3 +143,13 @@ credentials. The router wording now says "the real `bazaar` server's `bazaar_who
 |---|---|
 | GREEN 1 | PASS: Skill `bazaar:bazaar-design` with `devMode=local`, wireframes written, a screen question; no `bazaar_whoami`/`bazaar_connect`, no own-computer question |
 | run-all (Task 12) | PASS |
+
+## Parked-items pass: the remote-session offer
+
+After the final review's fix wave added the "offer to switch" check, it passed 1 of 3 runs: the
+router's offer was lost when the design stage ended the turn. Each stage skill (scope, design,
+build, deploy) now ends its turn with an offer the router's hand-off note asks for.
+
+| Run | recorded-local-wins |
+|---|---|
+| After the hand-off note, 3 runs | PASS, PASS, PASS (offer made in all three, `devMode` stays `local`) |

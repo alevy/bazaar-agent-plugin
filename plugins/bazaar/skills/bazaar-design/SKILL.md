@@ -13,6 +13,8 @@ Turn `docs/brief.md` into agreed screens, then mockups of every screen and a sav
 
 Talk in plain language, make the technical calls yourself and say each in one line. **One question per reply**, and when you offer choices, name the one you'd pick and why in a few words.
 
+**A hand-off note from the `bazaar` skill** (in this skill's args) that asks you to end with an offer, such as switching to the user's real Bazaar account because this session looks remote: end the reply that finishes your turn with that offer, in one line, even when you also asked a question.
+
 ## 0. Before you start
 
 - Read `docs/brief.md`. No brief (or not a Bazaar project)? Say so in one line and stop; scoping comes first (`bazaar:bazaar-scope`). Status still draft? Ask whether it's approved before designing.

@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
@@ -85,9 +85,61 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const live = new Set<ChildProcess>();
 let hooksInstalled = false;
+/** Session lock files this process holds, removed when it exits. */
+const heldLocks = new Set<string>();
 
 function killAll(): void {
   for (const c of live) c.kill("SIGKILL");
+  for (const l of heldLocks) releaseLock(l);
+}
+
+// ---- One session per test copy ----
+
+/** Name of the file in the mock's cwd naming the process (this MCP server) that runs it. */
+export const LOCK_FILE = "session.lock";
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    // EPERM: it exists but isn't ours to signal.
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * Claim the test copy's folder for this process. Another live Claude session's test copy would
+ * lose its data if we started over it, so refuse instead. A lock left by a dead process is taken over.
+ */
+function claimLock(cwd: string): void {
+  const path = join(cwd, LOCK_FILE);
+  let other: number | undefined;
+  try {
+    other = Number((JSON.parse(readFileSync(path, "utf8")) as { pid?: unknown }).pid);
+  } catch {
+    other = undefined; // missing or unreadable: nobody holds it
+  }
+  if (other && Number.isInteger(other) && other !== process.pid && pidAlive(other)) {
+    throw new BazaarToolError(
+      "local",
+      `Another Claude session is already running this app's test copy (process ${other}). ` +
+        "Keep testing in that session, or close it first; starting one here would reset its test data.",
+    );
+  }
+  rmSync(path, { force: true });
+  writeFileSync(path, JSON.stringify({ pid: process.pid }) + "\n", { flag: "wx" });
+  heldLocks.add(path);
+}
+
+function releaseLock(path: string): void {
+  heldLocks.delete(path);
+  try {
+    const held = Number((JSON.parse(readFileSync(path, "utf8")) as { pid?: unknown }).pid);
+    if (held === process.pid) rmSync(path, { force: true });
+  } catch {
+    // already gone
+  }
 }
 
 /**
@@ -155,9 +207,12 @@ export class MockProcess {
     checkNode();
     installHooks();
     mkdirSync(o.cwd, { recursive: true });
-    // Test data lasts one session: start from an empty blob store and a fresh log.
+    claimLock(o.cwd);
+    // Test data lasts one session: start from an empty blob store and a fresh log. Remove the log
+    // rather than truncate it, so a log replaced by a link can't empty the file it points to.
     rmSync(join(o.cwd, ".db"), { recursive: true, force: true });
-    writeFileSync(join(o.cwd, "mock.log"), "");
+    rmSync(join(o.cwd, "mock.log"), { force: true });
+    writeFileSync(join(o.cwd, "mock.log"), "", { flag: "wx" });
     let lastError: unknown;
     let preferred = o.preferredPort;
     // A port can be taken between the check and the mock's listen; the mock then exits, and we
@@ -172,6 +227,7 @@ export class MockProcess {
         lastError = e;
       }
     }
+    releaseLock(join(o.cwd, LOCK_FILE));
     throw lastError;
   }
 
@@ -257,7 +313,7 @@ export class MockProcess {
   }
 
   async stop(): Promise<void> {
-    if (this.exitCode !== undefined) return;
+    if (this.exitCode !== undefined) return void releaseLock(join(this.cwd, LOCK_FILE));
     const exited = new Promise<void>((r) => this.child.once("exit", () => r()));
     this.child.kill("SIGTERM");
     await Promise.race([exited, sleep(STOP_GRACE_MS)]);
@@ -265,5 +321,6 @@ export class MockProcess {
       this.child.kill("SIGKILL");
       await exited;
     }
+    releaseLock(join(this.cwd, LOCK_FILE));
   }
 }

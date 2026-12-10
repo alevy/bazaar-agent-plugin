@@ -13,6 +13,8 @@ Nothing public happens without the user's yes. **Creating the GitHub repo, pushi
 
 Talk in plain language. Make the technical calls yourself and say each in one line. With a clearly technical user, skip the explanations.
 
+**A hand-off note from the `bazaar` skill** (in this skill's args) that asks you to end with an offer, such as switching to the user's real Bazaar account because this session looks remote: end the reply that finishes your turn with that offer, in one line, even when you also asked a question.
+
 ## 0. Check, without changing anything
 
 1. **Is it a Bazaar app?** Read `bazaar.json`. If it's missing, this skill doesn't apply.

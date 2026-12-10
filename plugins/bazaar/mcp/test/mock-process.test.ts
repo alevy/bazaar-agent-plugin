@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -9,7 +9,7 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { MockProcess, mockEntry, type MockStartOptions } from "../src/dev/mock-process.js";
+import { LOCK_FILE, MockProcess, mockEntry, type MockStartOptions } from "../src/dev/mock-process.js";
 
 const MCP_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -33,6 +33,18 @@ async function start(extra: Pick<MockStartOptions, "preferredPort" | "onPortPick
     ownerEmail: OWNER,
     cwd: await tempDir(),
     ...extra,
+  });
+  started.push(m);
+  return m;
+}
+
+async function startIn(cwd: string): Promise<MockProcess> {
+  const m = await MockProcess.start({
+    appId: "local-demo",
+    appUrl: "http://localhost:5173/",
+    redirectUris: ["http://localhost:5173/"],
+    ownerEmail: OWNER,
+    cwd,
   });
   started.push(m);
   return m;
@@ -115,6 +127,42 @@ describe("MockProcess", () => {
     const log = await readFile(join(cwd, "mock.log"), "utf8");
     expect(log).not.toContain("OLD RUN LINE");
     expect(log).toContain("Running mock Bazaar server at");
+  });
+
+  it("a mock.log that is a link is replaced, and the file it points to is left alone", async () => {
+    const cwd = await tempDir();
+    const outside = join(await tempDir(), "precious.txt");
+    await writeFile(outside, "KEEP ME\n");
+    await symlink(outside, join(cwd, "mock.log"));
+    const m = await startIn(cwd);
+    expect(await readFile(outside, "utf8")).toBe("KEEP ME\n");
+    expect((await lstat(join(cwd, "mock.log"))).isSymbolicLink()).toBe(false);
+    expect(await readFile(join(cwd, "mock.log"), "utf8")).toContain("Running mock Bazaar server at");
+    await m.stop();
+  });
+
+  it("refuses to start over another live session's test copy, and leaves its data alone", async () => {
+    const cwd = await tempDir();
+    await mkdir(join(cwd, ".db", "blobs"), { recursive: true });
+    await writeFile(join(cwd, ".db", "blobs", "theirs"), "their data");
+    // The parent process stands in for another live session.
+    await writeFile(join(cwd, LOCK_FILE), JSON.stringify({ pid: process.ppid }));
+    await expect(startIn(cwd)).rejects.toMatchObject({ kind: "local", message: expect.stringContaining("Another Claude session") });
+    expect(existsSync(join(cwd, ".db", "blobs", "theirs"))).toBe(true);
+  });
+
+  it("takes over a lock left by a process that has gone, and releases it on stop", async () => {
+    const cwd = await tempDir();
+    const gone = spawn(process.execPath, ["-e", ""]);
+    await new Promise((r) => gone.once("exit", r));
+    await writeFile(join(cwd, LOCK_FILE), JSON.stringify({ pid: gone.pid }));
+    const m = await startIn(cwd);
+    expect(JSON.parse(await readFile(join(cwd, LOCK_FILE), "utf8")).pid).toBe(process.pid);
+    // The same session may restart its own test copy.
+    await m.stop();
+    expect(existsSync(join(cwd, LOCK_FILE))).toBe(false);
+    const again = await startIn(cwd);
+    await again.stop();
   });
 
   it("uses the preferred port when free, and another port when it is taken", async () => {

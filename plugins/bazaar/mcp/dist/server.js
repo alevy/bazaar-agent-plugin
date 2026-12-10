@@ -34145,7 +34145,7 @@ import { basename, join as join4 } from "node:path";
 
 // src/dev/mock-process.ts
 import { spawn as spawn2 } from "node:child_process";
-import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer as createServer2 } from "node:net";
 import { dirname, join as join3 } from "node:path";
@@ -34199,8 +34199,45 @@ async function pickPort(preferred) {
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 var live = /* @__PURE__ */ new Set();
 var hooksInstalled = false;
+var heldLocks = /* @__PURE__ */ new Set();
 function killAll() {
   for (const c of live) c.kill("SIGKILL");
+  for (const l of heldLocks) releaseLock(l);
+}
+var LOCK_FILE = "session.lock";
+function pidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+}
+function claimLock(cwd) {
+  const path = join3(cwd, LOCK_FILE);
+  let other;
+  try {
+    other = Number(JSON.parse(readFileSync(path, "utf8")).pid);
+  } catch {
+    other = void 0;
+  }
+  if (other && Number.isInteger(other) && other !== process.pid && pidAlive(other)) {
+    throw new BazaarToolError(
+      "local",
+      `Another Claude session is already running this app's test copy (process ${other}). Keep testing in that session, or close it first; starting one here would reset its test data.`
+    );
+  }
+  rmSync(path, { force: true });
+  writeFileSync(path, JSON.stringify({ pid: process.pid }) + "\n", { flag: "wx" });
+  heldLocks.add(path);
+}
+function releaseLock(path) {
+  heldLocks.delete(path);
+  try {
+    const held = Number(JSON.parse(readFileSync(path, "utf8")).pid);
+    if (held === process.pid) rmSync(path, { force: true });
+  } catch {
+  }
 }
 function installHooks() {
   if (hooksInstalled) return;
@@ -34255,8 +34292,10 @@ var MockProcess = class _MockProcess {
     checkNode();
     installHooks();
     mkdirSync(o.cwd, { recursive: true });
+    claimLock(o.cwd);
     rmSync(join3(o.cwd, ".db"), { recursive: true, force: true });
-    writeFileSync(join3(o.cwd, "mock.log"), "");
+    rmSync(join3(o.cwd, "mock.log"), { force: true });
+    writeFileSync(join3(o.cwd, "mock.log"), "", { flag: "wx" });
     let lastError;
     let preferred = o.preferredPort;
     for (let attempt = 0; attempt < START_ATTEMPTS; attempt++) {
@@ -34269,6 +34308,7 @@ var MockProcess = class _MockProcess {
         lastError = e;
       }
     }
+    releaseLock(join3(o.cwd, LOCK_FILE));
     throw lastError;
   }
   static async startOn(o, port) {
@@ -34346,7 +34386,7 @@ var MockProcess = class _MockProcess {
     this.exitCbs.push(cb);
   }
   async stop() {
-    if (this.exitCode !== void 0) return;
+    if (this.exitCode !== void 0) return void releaseLock(join3(this.cwd, LOCK_FILE));
     const exited = new Promise((r) => this.child.once("exit", () => r()));
     this.child.kill("SIGTERM");
     await Promise.race([exited, sleep(STOP_GRACE_MS)]);
@@ -34354,6 +34394,7 @@ var MockProcess = class _MockProcess {
       this.child.kill("SIGKILL");
       await exited;
     }
+    releaseLock(join3(this.cwd, LOCK_FILE));
   }
 };
 

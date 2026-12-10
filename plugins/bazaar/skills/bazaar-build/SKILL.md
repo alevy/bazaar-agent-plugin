@@ -13,6 +13,8 @@ There are two ways to run it while building, recorded in `bazaar.json` as `devMo
 - **`local`:** a **test copy** of Bazaar on this computer (the `bazaar-dev` tools) with named test people, each at their own address. No real Bazaar app is created until deploy.
 - **`cloud`:** the user's **real** Bazaar app and data (the `bazaar` tools), as in earlier versions.
 
+**A hand-off note from the `bazaar` skill** (in this skill's args) that asks you to end with an offer, such as switching to the user's real Bazaar account because this session looks remote: end the reply that finishes your turn with that offer, in one line, even when you also asked a question.
+
 Speak plainly; the user may not be a developer. Make the technical calls yourself and state each in one line ("I'm starting a test copy of Bazaar on your computer so you can try the app as several people"). Don't ask questions the brief already answers. Skip explanations for someone clearly technical.
 
 Run shell commands one at a time (no `&&` chains or `cat` of many files: use the Read tool to read files), so one refused command doesn't take others down with it.

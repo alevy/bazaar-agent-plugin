@@ -67,6 +67,7 @@ stubs: [gh-stub]                 # dirs under fixtures/ whose files go first on 
 allow_tools: ["Bash(gh *)"]      # extra permission rules on top of the base set
 disallow_tools: [Artifact]       # extra built-in tools to remove
 network: [registry.npmjs.org]    # hosts Bash may reach (default: none)
+env: [BAZAAR_EVAL=1, BAZAAR_EVAL_FORCE_ENV=unknown]  # extra session env, NAME=value; names must start EVAL_ or BAZAAR_EVAL
 max_turns: 25                    # agent turns per user turn (default 25)
 timeout_seconds: 1800            # per user turn (default 1800)
 model: sonnet
@@ -75,6 +76,8 @@ expect_verdict: PASS             # FAIL only for harness checks of the judge its
 
 Free text after the frontmatter is for humans (why the scenario exists, what changed).
 ```
+
+`env:` entries pass test-only variables to the session (the env allowlist drops everything else). The plugin's SessionStart hook reads `BAZAAR_EVAL=1` plus `BAZAAR_EVAL_FORCE_ENV=local|remote|unknown` to fake the environment class; without `BAZAAR_EVAL=1` it ignores the override.
 
 The frontmatter is a small YAML subset (`lib/frontmatter.mjs`). It takes scalars, `[a, b]` lists,
 `- item` lists and `|`/`>` blocks. Unknown keys are an error. A list item may start with a quoted

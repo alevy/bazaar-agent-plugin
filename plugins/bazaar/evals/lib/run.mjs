@@ -47,6 +47,7 @@ const KEYS = {
   timeout_seconds: "number",
   model: "string",
   network: "list",
+  env: "list",
   expect_verdict: "string",
 };
 // The tools every session under test may use (README: "Tools"), plus the plugin's MCP tools.
@@ -175,6 +176,7 @@ function loadScenario(file) {
   }
   for (const k of ["skill", "prompt"]) if (!data[k]) die(`${file}: "${k}" is required`);
   if (!data.pass?.length && !data.fail_if?.length) die(`${file}: needs at least one "pass" or "fail_if" criterion`);
+  for (const e of data.env ?? []) if (!/^(EVAL_[A-Z0-9_]+|BAZAAR_EVAL(_[A-Z0-9_]+)?)=[^\s]*$/.test(e)) die(`${file}: env entries look like BAZAAR_EVAL_FORCE_ENV=unknown (names start with EVAL_ or BAZAAR_EVAL)`);
   data.setup ??= "none";
   data.expect_verdict ??= "PASS";
   if (!["PASS", "FAIL"].includes(data.expect_verdict)) die(`${file}: expect_verdict must be PASS or FAIL`);
@@ -559,7 +561,7 @@ async function main() {
     const gitignore = join(runDir, "gitignore");
     writeFileSync(gitignore, SANDBOX_PLACEHOLDERS.map((f) => `/${f}`).join("\n") + "\n");
     writeFileSync(gitconfig, `[user]\n\tname = Aaron\n\temail = aaron@example.com\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n[core]\n\texcludesFile = ${gitignore}\n`);
-    const env = claudeEnv({ npm_config_cache: npmCache, npm_config_userconfig: npmrc, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1", EVAL_STUB_LOG: stubLog });
+    const env = claudeEnv({ npm_config_cache: npmCache, npm_config_userconfig: npmrc, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1", EVAL_STUB_LOG: stubLog, ...Object.fromEntries((sc.env ?? []).map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)])) });
     // PATH stubs: each fixtures/<stub>/ directory's files go first on PATH.
     if (sc.stubs?.length) {
       const bin = join(runDir, "stubs");

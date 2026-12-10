@@ -22,7 +22,7 @@ Look at the folder (`ls`; read `bazaar.json` if present).
 
 `devMode` says where the app runs while it's being built: `local` (a test copy of Bazaar on this computer, with test people) or `cloud` (the user's real Bazaar account). Take the first that applies:
 
-1. `bazaar.json` has `devMode`: use it. A recorded value always wins over the session line below.
+1. `bazaar.json` has `devMode`: use it. A recorded value always wins over the session line below. If it's `local` but the session line says `remote`, say so in one line ("This session looks like it's running elsewhere, not on your computer; want me to switch this app to your real Bazaar account?") and carry on with `local` unless they say yes. Text before a hand-off may reach the user only as a summary, so pass this on in the hand-off too (step 5).
 2. `bazaar.json` has a real `appId` but no `devMode` (an earlier project): `cloud`.
 3. The session's context has a line `Bazaar dev environment: …`:
    - `local` → `local`
@@ -32,7 +32,7 @@ Look at the folder (`ls`; read `bazaar.json` if present).
 
 Record it right away, so no stage asks again: if `bazaar.json` has no `devMode`, write it in (keep the other keys); if there's no `bazaar.json` yet, create `{ "appId": "", "devPort": 5173, "pagesUrl": "", "devMode": "<mode>" }`.
 
-When `local` was just decided (not read from `bazaar.json`), tell the user in one line that they'll try the app on a test copy on their own computer first, and that no Bazaar account is needed until it goes online.
+When `local` was just decided (not read from `bazaar.json`), tell the user in one line that they'll try the app on a test copy on their own computer first, and that no Bazaar account is needed until it goes online, and add: "(If this isn't the computer your browser is on, tell me and I'll use your real account instead.)"
 
 ## 3. Check the connection (cloud only)
 
@@ -68,7 +68,7 @@ Otherwise go by the project state. **Built** means `bazaar.json` has `"built": t
 
 ## 5. Hand off
 
-Say in one line which stage you're starting and why, and pass on the dev mode. Then invoke it (`bazaar:<stage>`). If that skill isn't installed, read [references/stage-first-steps.md](references/stage-first-steps.md) and do that stage's first step.
+Say in one line which stage you're starting and why, and pass on the dev mode. Then invoke it (`bazaar:<stage>`). When step 2 kept a recorded `local` against a `remote` session line, put that in the skill's args too, e.g. "devMode local (recorded); this session looks remote: end your reply by offering to switch to the user's real Bazaar account", and make sure the message that ends your turn carries that offer. If that skill isn't installed, read [references/stage-first-steps.md](references/stage-first-steps.md) and do that stage's first step.
 
 ## Rules for every stage
 

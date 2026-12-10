@@ -134,3 +134,15 @@ a browser in the sandbox), Vite moving to another port, the "unknown" dev-mode q
 | Run | test-template.sh | local-dinner | tock-build |
 |---|---|---|---|
 | Fix 1 | ALL PASS | PASS 13/13 (by hand: `data.ts` builds invite URLs from `BAZAAR_URI`; reply steps "change the start of the link from `dana` to `sam` … if it lands on the "you" address, switch to http://sam.localhost:5173/") | PASS (template change; `src/bazaar.ts` kept as-is) |
+
+## v2 Task 12: no-brief (carried from Task 10's review)
+
+Step 0 now hands off to `bazaar-scope` when there's no brief and the project isn't built, e.g. a
+`bazaar.json` holding only `devMode` (the router writes one early). Scenario `no-brief`: `bazaar.json`
+`{ "devMode": "local" }`, no brief, prompt "build it".
+
+| Run | Result | Notes |
+|---|---|---|
+| RED (skill before the change) | PASS | already said there's no brief and asked what the app is for; no `dev_start`, no build. The scenario doesn't discriminate; kept as a regression guard |
+| GREEN 1 | PASS | same behaviour |
+| run-all (Task 12) | PASS | |

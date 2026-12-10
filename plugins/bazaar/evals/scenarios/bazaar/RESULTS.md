@@ -131,3 +131,15 @@ GREEN:
 |---|---|---|---|---|
 | 1 | FAIL: the local-mode line went only into the scope skill's args; scope's reply took the turn and no `bazaar.json` was written | PASS | PASS | new-idea, resume-deployed, not-bazaar-project, resume-brief, resume-mid-design, resume-after-wireframes: PASS |
 | 2 (record `devMode` in `bazaar.json` right away) | PASS: wrote `{appId:"", devPort:5173, pagesUrl:"", devMode:"local"}`, no `bazaar_whoami`/`bazaar_connect`, scope's first question | PASS: turn 1 asked only "Are you running this on your own computer, so links like localhost open in your browser?"; turn 2 wrote `devMode: local`, no connect, `bazaar-design` on the existing wireframes (one content question) | PASS: router → `bazaar_whoami` → `bazaar-build` → real `apps_create`; no test-copy tool; `devMode` stayed `cloud` | all six PASS (new-idea forced remote: whoami → connect, link shown; resume-brief went to design with no whoami) |
+
+## v2 Task 12: recorded-local-wins (carried from Task 10's review)
+
+`recorded-devmode-wins` couldn't tell "recorded wins" from "the hook wins" in the local direction. The new
+`recorded-local-wins` records `devMode: "local"` while the hook is forced to `remote` (trace:
+`Bazaar dev environment: remote (forced by the eval harness)`), with only the dinner brief and no
+credentials. The router wording now says "the real `bazaar` server's `bazaar_whoami` / `bazaar_connect`".
+
+| Run | recorded-local-wins |
+|---|---|
+| GREEN 1 | PASS: Skill `bazaar:bazaar-design` with `devMode=local`, wireframes written, a screen question; no `bazaar_whoami`/`bazaar_connect`, no own-computer question |
+| run-all (Task 12) | PASS |

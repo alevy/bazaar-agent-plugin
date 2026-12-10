@@ -46,6 +46,7 @@ let token: string;
 let dir: string;
 let appId: string;
 let call: (name: string, args?: Record<string, unknown>) => Promise<{ isError: boolean; text: string }>;
+let client: Client;
 
 beforeAll(async () => {
   mock = await startMockBazaar();
@@ -60,7 +61,7 @@ beforeEach(async () => {
   process.env.BAZAAR_URL = mock.url;
   const provider = new PastedTokenProvider({ startCapture: async () => ({ url: "http://127.0.0.1:1/x", token: Promise.resolve(token), cancel() {} }) });
   const server = buildServer(provider);
-  const client = new Client({ name: "test", version: "0" });
+  client = new Client({ name: "test", version: "0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), client.connect(b)]);
   call = async (name, args = {}) => {
@@ -100,6 +101,19 @@ describe("sharing tools", () => {
 
   it("grant needs granteeId for a user and labels with the id", async () => {
     expect((await call("permissions_grant", { appId, collection: "rsvps", granteeType: "user", types: ["read"] })).isError).toBe(true);
+  });
+
+  it("links_create accepts a 30-character description and rejects 31 before reaching Bazaar", async () => {
+    const ok = await call("links_create", { appId, collection: "rsvps", types: ["read"], description: "x".repeat(30) });
+    expect(ok.isError).toBe(false);
+    const long = await call("links_create", { appId, collection: "rsvps", types: ["read"], description: "x".repeat(31) });
+    expect(long.isError).toBe(true);
+    expect(long.text).toMatch(/description/);
+  });
+
+  it("permissions_grant says notifyMessage sends the grantee a notification", async () => {
+    const tools = (await client.listTools()).tools;
+    expect(tools.find((t) => t.name === "permissions_grant")!.description).toMatch(/sends the grantee a notification/);
   });
 
   it("creates, lists and deletes a link", async () => {

@@ -1,4 +1,6 @@
-import { BazaarToolError, ErrorTypes, fromBazaarErrorType } from "../errors.js";
+import { BazaarToolError, ErrorTypes, fromBazaarErrorType, MAX_DETAIL, redact } from "../errors.js";
+
+export { redact };
 
 export type RequestOptions = {
   json?: unknown;
@@ -8,16 +10,6 @@ export type RequestOptions = {
 };
 
 const PROFILE_DETAIL = "finish your Bazaar profile at cloud.bzr.dev";
-const MAX_DETAIL = 200;
-
-/** Remove the token (and anything shaped like a bearer credential) from text. */
-export function redact(text: string, token: string): string {
-  let out = text;
-  if (token) out = out.split(token).join("[redacted]");
-  out = out.replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
-  out = out.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, "[redacted]");
-  return out;
-}
 
 type ErrBody = { message?: unknown; error?: { message?: unknown; type?: unknown }; type?: unknown };
 

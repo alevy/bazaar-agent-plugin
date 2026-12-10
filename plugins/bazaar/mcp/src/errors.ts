@@ -55,12 +55,28 @@ const MESSAGES: Record<ErrorKind, string> = {
   unknown: "Something went wrong talking to Bazaar.",
 };
 
+/** Longest error detail shown to the user. */
+export const MAX_DETAIL = 200;
+
+/** Remove the token (and anything shaped like a bearer credential or JWT) from text. */
+export function redact(text: string, token = ""): string {
+  let out = text;
+  if (token) out = out.split(token).join("[redacted]");
+  out = out.replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
+  out = out.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, "[redacted]");
+  return out;
+}
+
+/** Every detail, from any layer (HTTP, socket, local), passes through here before reaching the user. */
+const cleanDetail = (d: string) => redact(d).slice(0, MAX_DETAIL);
+
 export function userMessage(e: unknown): string {
   if (e instanceof BazaarToolError) {
+    const detail = e.detail ? cleanDetail(e.detail) : undefined;
     // Local errors are about this machine, not Bazaar: the detail is the whole message.
-    if (e.kind === "local" && e.detail) return e.detail;
+    if (e.kind === "local" && detail) return detail;
     const base = MESSAGES[e.kind];
-    return e.detail ? `${base} (${e.detail})` : base;
+    return detail ? `${base} (${detail})` : base;
   }
   const code = (e as NodeJS.ErrnoException | undefined)?.code;
   if (e instanceof Error && typeof code === "string" && "syscall" in e) {

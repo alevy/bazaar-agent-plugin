@@ -36,7 +36,7 @@ const fsCode = (e: unknown) => (e as NodeJS.ErrnoException)?.code ?? "error";
 /** Turn a local file-system failure into a message about this computer, not Bazaar. */
 function writeError(target: string, e: unknown): BazaarToolError {
   const code = fsCode(e);
-  if (code === "EEXIST") return new BazaarToolError("local", `Couldn't write ${target}: a file already exists there. Pass overwrite: true to replace it.`);
+  if (code === "EEXIST") return new BazaarToolError("local", `A file already exists there; pass overwrite: true to replace it. Couldn't write ${target}`);
   return new BazaarToolError("local", `Couldn't write ${target}: ${code}`);
 }
 

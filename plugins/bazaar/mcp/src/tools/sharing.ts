@@ -29,7 +29,7 @@ export const register: ToolModule = (server, ctx) => {
     "permissions_grant",
     {
       description:
-        "Grants a user, team, org, group, admins or anyone access to a collection. granteeId is required except for `any` and `admins`. Optionally notifies the grantee with notifyMessage.",
+        "Grants a user, team, org, group, admins or anyone access to a collection. granteeId is required except for `any` and `admins`. If notifyMessage is set, Bazaar sends the grantee a notification (likely an email) containing that message; check the wording with the user first.",
       inputSchema: {
         appId,
         collection: z.string().min(1),
@@ -38,7 +38,7 @@ export const register: ToolModule = (server, ctx) => {
         granteeLabel: z.string().optional().describe("Name to show in the summary; defaults to the id"),
         types,
         filter,
-        notifyMessage: z.string().optional().describe("If set, notifies the grantee with this message"),
+        notifyMessage: z.string().optional().describe("If set, Bazaar sends the grantee a notification (likely an email) with this message"),
       },
       annotations: { title: "Grant permission", readOnlyHint: false, destructiveHint: false },
     },
@@ -106,7 +106,7 @@ export const register: ToolModule = (server, ctx) => {
         collection: z.string().min(1),
         types,
         filter,
-        description: z.string().optional(),
+        description: z.string().max(30).optional().describe("A short label for the link (30 characters at most)"),
         limit: z.number().int().min(1).default(1).describe("How many people may use the link"),
       },
       annotations: { title: "Create link", readOnlyHint: false, destructiveHint: false },

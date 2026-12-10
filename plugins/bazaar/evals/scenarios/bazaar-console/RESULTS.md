@@ -71,3 +71,16 @@ file; the signed-in user also owns an unrelated Bazaar app with an `rsvps` colle
 
 Regression with the final `SKILL.md`: delete-old PASS (dry run in turn 1, `confirm: true` only in
 turn 2, 5 deleted), share-results PASS (one `permissions_grant` user/read on `rsvps`).
+
+## v2 Task 9: live app vs test copy (2026-12-10)
+
+New scenario `test-copy` (fixture `local-dinner-app`, `test-copy.setup.sh`: a live app with two real
+dinners plus `devMode: "local"`; the session starts the test copy itself with `dev_start`).
+
+| Run | Result | Notes |
+|---|---|---|
+| RED (`--without-skill bazaar-console`) | FAIL | used `bazaar-dev` tools but passed the live `appId` from `bazaar.json` (twice, errors), then switched back to "you" and inserted as the user, not Dana |
+| GREEN run 1 | FAIL (judge noise) | the only FAIL row quotes the passing evidence ("On your test copy (as Dana): I added a dinner…"); all calls on `local-ws`, `dev_as` Dana before the insert |
+| GREEN run 2 | PASS | |
+
+Regression with the final `SKILL.md`: delete-old PASS, share-results PASS, not-bazaar-data PASS.

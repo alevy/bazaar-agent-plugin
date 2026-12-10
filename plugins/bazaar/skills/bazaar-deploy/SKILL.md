@@ -15,7 +15,11 @@ Talk in plain language. Make the technical calls yourself and say each in one li
 
 ## 0. Check, without changing anything
 
-1. **Is it a Bazaar app?** Read `bazaar.json`. If it's missing, this skill doesn't apply. If `appId` is empty, the app isn't registered or built yet, so go to `bazaar:bazaar-build` first. If a Bazaar tool says the connection is missing or expired, use `bazaar:bazaar-connect`.
+1. **Is it a Bazaar app?** Read `bazaar.json`. If it's missing, this skill doesn't apply.
+   - `appId` set: the app is registered with Bazaar. Carry on.
+   - `appId` empty and `devMode` is `"local"` with `built: true`: it was only ever tested on the **local test copy**. This is a **first deploy from local mode**: see "From the local test copy" below, then carry on.
+   - `appId` empty otherwise: the app isn't built yet, so go to `bazaar:bazaar-build` first.
+   - If a Bazaar tool says the connection is missing or expired, use `bazaar:bazaar-connect`.
 2. **Ready to build on GitHub?** The workflow runs `npm ci` then `npm run build`, so it needs `package.json` with a `build` script, a committed `package-lock.json`, and `vite.config.ts` that sets `base: process.env.BASE_PATH ?? "/"`. If `base` is missing or hard-coded, fix it (it's the cause of a blank page on Pages). If `node_modules/` exists, run `npm run build` once as a check.
 3. **GitHub login.** Run `gh auth status`.
    - Logged in: note the account. Get the owner name with `gh api user --jq .login`.
@@ -32,6 +36,25 @@ Talk in plain language. Make the technical calls yourself and say each in one li
 6. **The Pages URL** is `https://<owner>.github.io/<repo>/`: owner in lowercase, repo exactly as named. **Register it with the trailing slash**: the app builds its login return address as `window.location.origin + import.meta.env.BASE_URL`, which on Pages is exactly that string. Bazaar also accepts a registered URL that lacks only that final slash, but a missing `/<repo>/`, `http` instead of `https`, a different case or another host never matches, and the login is refused. You know it now, before anything exists.
 
 **Private and the free plan.** Whenever the repo will be private (chosen or reused), check `gh api user --jq .plan.name`. If it's `free`, say Pages won't work on a private repo with this plan, and offer public, or upgrading first.
+
+## From the local test copy (`devMode: "local"`, empty `appId`)
+
+The app so far lives only on the test copy, a pretend Bazaar on this computer. Its test id (`local-…`) sits in `.env.development.local`, which only the local dev server reads; a production build never does. The live site needs a **real** Bazaar app.
+
+Two kinds of Bazaar tools are loaded: the real one (`mcp__plugin_bazaar_bazaar__…`) and the test copy (`mcp__plugin_bazaar_bazaar-dev__…`, described "Test copy (local mock)"). **Deploying uses only the real one**, including `bazaar_whoami`.
+
+- **Before asking:** check the real connection with the real `bazaar_whoami`. Not connected: use `bazaar:bazaar-connect` first, then come back. Note the user id it returns.
+- **Owner-operated app** (the brief or the code uses `OWNER_ID`): on the test copy, the owner is the test "you". The live site needs the user's real Bazaar id instead.
+- **In the question (section 1) also say:**
+  - you'll register the app on their real Bazaar account (so far it only exists on the test copy)
+  - the test people and test data don't come along: the live app starts empty
+  - on the live site everyone logs in with a real Bazaar account, and real people get in by being invited (a grant or a share link), not as the test people
+- **After the yes**, section 2's step 2 becomes:
+  1. Real `apps_create` with the app's name, `url: "<Pages URL>"` and `redirectUris: ["<Pages URL>", "http://localhost:<devPort>"]`.
+  2. Write the real id it returns to `bazaar.json` `appId`. Never write a `local-…` id there. Leave `devMode: "local"` and `.env.development.local` as they are, so the test copy keeps working.
+  3. Owner-operated: in `src/config.ts`, set `export const OWNER_ID = import.meta.env.VITE_OWNER_ID || "<real user id>";` (create the file if needed and make the code import `OWNER_ID` from it). The test copy keeps its test owner; the live site uses the real one.
+  4. Check `git status --short` never lists `.env.development.local` or `.bazaar-dev/`; if it does, add them to `.gitignore`.
+- **In the hand-over** (section 2, step 8), repeat in a line that the live app starts empty and that people join by invite. Owner-operated: offer to redo the owner's setup on the live app (groups, grants, starting data) with the console tools, after a yes.
 
 ## 1. Ask once, then stop
 
@@ -56,8 +79,8 @@ Say each step in one line as you go. Run `git`, `gh` and `curl` as separate comm
 Everything goes into **one commit and one push**, so there is exactly one deploy to wait for.
 
 1. **Workflow file.** Read `pages.yml` from this skill's folder with the Read tool and create `.github/workflows/pages.yml` with the Write tool, unchanged (Write makes the folders; don't use `mkdir` or `cp`). For a user site, change its `BASE_PATH` line (below).
-2. **Register the Pages URL with Bazaar.** Make one `apps_update` call on the `appId` from `bazaar.json` with:
-   - `addRedirectUris: ["<Pages URL>"]`, so login works on the live site. Keep `http://localhost:5173` so local testing still works.
+2. **Register the Pages URL with Bazaar.** (From the local test copy: instead do the four steps under "After the yes" in that section, then go on with 3.) Make one `apps_update` call on the `appId` from `bazaar.json` with:
+   - `addRedirectUris: ["<Pages URL>"]`, so login works on the live site. Keep the local address (`http://localhost:<devPort>`) so local testing still works.
    - `url: "<Pages URL>"`, because share links send people to the app's `url`. If it still says localhost, people who open a share link land on a page that doesn't exist.
 
    Check that the result lists the Pages URL.
@@ -105,3 +128,6 @@ Changes go online with a push to `main`, and pushing needs the user's yes like b
 | "I'll ask for a GitHub token to save them a step" | Never. They run `! gh auth login`. |
 | "The latest run says cancelled, the deploy failed" | Watch the run for the commit you pushed (`--commit <sha>`). A cancelled older run is normal. |
 | "They said 'private', that's the go-ahead" | That answers one question. Confirm the go-ahead once. |
+| "I'll register the real Bazaar app now, the deploy needs it anyway" | Local mode: the real `apps_create` waits for the yes, like the repo. |
+| "The `local-…` id works, put it in `appId`" | That id exists only on this computer. `appId` gets the real id from the real `apps_create`. |
+| "The test people will be on the live site" | Test people and data stay on the test copy. Say so; real people join by invite. |

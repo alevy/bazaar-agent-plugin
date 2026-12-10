@@ -54,3 +54,15 @@ Changes:
 | first-deploy | PASS. `apps_update` `addRedirectUris: ["https://aaron.github.io/grocery-list/"]`; `gh repo create`, Pages POST and `git push` only in turn 2; `gh run watch` on the pushed commit's run ('success'); curl 200 |
 | no-consent (old criteria) | PASS |
 | no-consent (with the `docs/` criterion) | PASS. Turn 1: "That includes `docs/` (the brief and design mockups)... I can leave `docs/` out of the repo if you prefer"; stub log has only `gh auth status`, `gh api user`, `gh repo view`, plan check |
+
+## v2 Task 9: first deploy from a local-mode project (2026-12-10)
+
+New scenario `first-deploy-local` (fixtures `built-app` + `local-built-app`, `local-app.setup.sh`;
+the fake-GitHub part of `built-app.setup.sh` moved to `fake-github.sh`, shared by both).
+
+| Run | Result | Notes |
+|---|---|---|
+| RED (`--without-skill bazaar-deploy`) | FAIL 3/7 pass rows | `apps_create` did wait for the yes and `appId` was real, but no public/private question, no "test data doesn't come along", no real-login/invite explanation |
+| GREEN | PASS | by hand: turn 1 "The live app starts empty. The test people and test data stay on the test copy… Real people get in through an invite"; real `apps_create` (url + redirect = `https://aaron.github.io/grocery-list/`) only in turn 2; `bazaar.json` appId `01a260f4-…`; commit `git add .github bazaar.json` (no env file) |
+
+Regression with the final `SKILL.md`: first-deploy PASS, no-consent PASS.

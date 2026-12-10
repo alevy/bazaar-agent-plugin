@@ -1,18 +1,37 @@
 ---
 name: bazaar-console
-description: Use when the user wants to look at, add, change, export or delete the data of their Bazaar app, even when they name only the records ("delete the RSVPs from before December", "how many signed up?"), or to give or remove access to it (grants, share links), in a Bazaar project (bazaar.json present) or for a Bazaar app they name. Not for generic database or admin questions in other projects.
+description: Use when the user wants to look at, add, change, export or delete the data of their Bazaar app (the live app or its local test copy, "as Dana"), even when they name only the records ("delete the RSVPs from before December", "how many signed up?"), or to give or remove access to it (grants, share links), in a Bazaar project (bazaar.json present) or for a Bazaar app they name. Not for generic database or admin questions in other projects.
 ---
 
 # Managing a Bazaar app's data and access
 
 Bazaar's console tools let you read and change an app's data and its access rules directly, as the signed-in user. Speak plainly; the user may not be a developer. State each technical call in one line. Skip explanations for someone clearly technical.
 
+## Live app or test copy
+
+Two sets of Bazaar tools may be loaded:
+- **the live app**: the real Bazaar (`mcp__plugin_bazaar_bazaar__…`). This is the **default**.
+- **the test copy**: a pretend Bazaar on this computer with test people, for apps built in local mode (`devMode: "local"` in `bazaar.json`). Its tools are `mcp__plugin_bazaar_bazaar-dev__…`, described "Test copy (local mock)". Its data lasts until it stops or the Claude session ends.
+
+Pick per request:
+- **Test copy** when the user says so: "on my test copy", "in testing", "locally", "as Dana" or another test person's name, "as Sam would see it". Also when `devMode` is `"local"` and `appId` is empty: there is no live app yet, so the test copy is the only one (say so).
+- **Live** otherwise.
+
+On the test copy:
+1. Call the test copy's `dev_start` first (with no people). If it's running, it just lists the test people; if not, it starts it, empty. Use its test app id (`local-…`), never `bazaar.json` `appId`.
+2. **Act as the right person** with `dev_as` before any data call: the person the user names ("as Dana", "a dinner hosted by Dana" → Dana), otherwise "you". The user's own records are "you".
+3. Use only the test copy's tools for everything, including looking. Never call a live tool to learn field names: read them from the test copy, or from the app's code (`src/`) if the test copy is empty.
+4. A person who isn't a test person yet: add them with `dev_people_add` first.
+5. Same rules as live: look before acting, dry run and a yes before deleting.
+
+**When both exist** (`appId` set and `devMode` is `"local"`), **every reply names which one you acted on**: "On your test copy (as Dana): …" or "On the live app: …". If you can't tell which one the user means and the action changes something, ask (one question).
+
 ## Before the first action
 
 1. **Is this a Bazaar app?** Look at the folder (`ls`) and read `bazaar.json`. **No `bazaar.json`, and the user's messages don't say "Bazaar" or name one of their Bazaar apps:** the question is about this folder's own project (a Django, Rails or other app with its own database), even when it sounds like app data ("how many signed up?"). This skill being loaded doesn't make it a Bazaar question. Stop using this skill, help with their project as it is from its own files, and call no Bazaar tool, not even `bazaar_whoami` or `apps_list`. Don't bring Bazaar up in the reply either (no "if you meant a Bazaar app…"): they never mentioned it.
-2. **Find the app.** `appId` from `bazaar.json`. No `bazaar.json` but the user mentioned Bazaar, or named another app: call `apps_list` and ask which one (one question). Never use an app that `apps_list` doesn't return.
-3. **Check the connection** with `bazaar_whoami` if you haven't this session. Not connected: use the `bazaar-connect` skill.
-4. **Say once per session, in plain words,** what you can see: only what the signed-in user can see, meaning their own data and what other people have shared with them. Not other users' private data. Put it in the reply that ends your first turn that touches data (the one with the results or the dry run), not only in text between tool calls, which may reach the user only as a summary. Then don't repeat it.
+2. **Find the app.** `appId` from `bazaar.json`. No `bazaar.json` but the user mentioned Bazaar, or named another app: call `apps_list` and ask which one (one question). Never use an app that `apps_list` doesn't return. (Test copy: the `local-…` id from `dev_start`.)
+3. **Check the connection** with the live `bazaar_whoami` if you haven't this session. Not connected: use the `bazaar-connect` skill. The test copy needs no connection.
+4. **Say once per session, in plain words,** what you can see: only what the signed-in user can see, meaning their own data and what other people have shared with them. Not other users' private data. (On the test copy: what the test person you act as can see.) Put it in the reply that ends your first turn that touches data (the one with the results or the dry run), not only in text between tool calls, which may reach the user only as a summary. Then don't repeat it.
 5. **Look before you act.** Run `collections_list`, then a small `collection_query` (`limit` 5) on the collection to learn its real field names and shapes. Never guess a field name from the user's words.
 
 ## Reading data
@@ -66,6 +85,6 @@ You can't see other users' private data: not their lists, not their other apps. 
 
 ## Rules
 
-- Act only as the signed-in user, on apps from `apps_list`.
+- Act only as the signed-in user, on apps from `apps_list`; on the test copy, as a test person, on its test app.
 - Static-app rules hold: sharing happens only through grants, share links, groups, or team/org data.
 - Tokens never go through chat; connection problems go to `bazaar-connect`.

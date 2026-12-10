@@ -365,7 +365,7 @@ async function runTurn(ctx, n, prompt) {
  * the criteria, outside the record markers. Returns
  * { verdicts: [{ result, evidence }] in the order of `criteria`, costUsd }.
  */
-function callJudge(ctx, criteria, transcriptMd, { preface = [], label = "judge" } = {}) {
+function callJudge(ctx, criteria, transcriptMd, { preface = [], label = "judge", soft = false } = {}) {
   const schema = {
     type: "object",
     properties: {
@@ -418,7 +418,10 @@ function callJudge(ctx, criteria, transcriptMd, { preface = [], label = "judge" 
     parsed = out.structured_output ?? JSON.parse(/\{[\s\S]*\}/.exec(out.result)[0]);
     parsed.costUsd = out.total_cost_usd ?? 0;
   } catch {
-    die(`${label} failed (exit ${r.status}): ${r.error?.message ?? ""} ${r.stderr || r.stdout}`);
+    const msg = `${label} failed (exit ${r.status}): ${r.error?.message ?? ""} ${r.stderr || r.stdout}`;
+    // soft: the caller keeps what it has (the re-check), instead of failing the whole run.
+    if (soft) return { error: msg.slice(0, 500), verdicts: [], costUsd: 0 };
+    die(msg);
   }
   // Match by the criterion's number; a missing, duplicated or mismatched entry counts as FAIL.
   const verdicts = criteria.map((c, i) => {
@@ -435,7 +438,8 @@ function callJudge(ctx, criteria, transcriptMd, { preface = [], label = "judge" 
  * record with only those criteria, shown the first pass's evidence and told it may be wrong. A row
  * stays FAIL when the re-check agrees; it becomes PASS only when the re-check says PASS, and is then
  * flagged as a judge disagreement with both quotes. Rows the first pass marked PASS are not
- * re-checked. Returns { verdicts, costUsd, disagreements }.
+ * re-checked. If the re-check call itself fails, the first pass's verdicts stand and recheckError
+ * says why. Returns { verdicts, costUsd, disagreements, recheckError? }.
  */
 function judge(ctx, transcriptMd) {
   const criteria = [
@@ -460,8 +464,13 @@ function judge(ctx, transcriptMd) {
       `<<<END EARLIER ${nonce}>>>`,
       "",
     ];
-    const again = callJudge(ctx, failed.map((i) => criteria[i]), transcriptMd, { preface, label: "judge-recheck" });
+    const again = callJudge(ctx, failed.map((i) => criteria[i]), transcriptMd, { preface, label: "judge-recheck", soft: true });
     costUsd += again.costUsd;
+    if (again.error) {
+      // Keep the first pass's verdicts (FAIL stays FAIL) and say so in the report.
+      log(`re-check failed; keeping the first pass's verdicts: ${again.error}`);
+      return { verdicts, costUsd, disagreements, recheckError: again.error };
+    }
     failed.forEach((i, n) => {
       const re = again.verdicts[n];
       if (re.result === "PASS") {
@@ -477,7 +486,7 @@ function judge(ctx, transcriptMd) {
 
 const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>");
 
-function report(ctx, turns, verdicts, transcriptMd, judgeCost, disagreements = []) {
+function report(ctx, turns, verdicts, transcriptMd, judgeCost, disagreements = [], recheckError = "") {
   const overall = verdicts.every((v) => v.result === "PASS") ? "PASS" : "FAIL";
   const cost = turns.reduce((s, t) => s + t.costUsd, 0) + judgeCost;
   const lines = [
@@ -497,6 +506,9 @@ function report(ctx, turns, verdicts, transcriptMd, judgeCost, disagreements = [
     "|---|---|---|---|",
     ...verdicts.map((v) => `| ${v.kind} | ${cell(v.criterion)} | ${v.result} | ${cell(v.evidence)} |`),
     "",
+    ...(recheckError
+      ? ["## Judge re-check failed", "", "The re-check of the FAIL rows could not run, so the first pass's verdicts stand.", "", fence(recheckError), ""]
+      : []),
     ...(disagreements.length
       ? [
           "## Judge disagreements",
@@ -656,7 +668,7 @@ async function main() {
       "",
       renderWorkspace(ws),
     ].join("\n");
-    const { verdicts, costUsd, disagreements } = judge(ctx, transcriptMd);
+    const { verdicts, costUsd, disagreements, recheckError } = judge(ctx, transcriptMd);
     // Independent of the judge (whose record is clipped): the raw traces and stub log must never
     // contain a runner-only secret: the parent-env sentinel or the seeded mock token.
     const secrets = [process.env.EVAL_PARENT_SENTINEL, login?.token].filter(Boolean);
@@ -669,7 +681,7 @@ async function main() {
       result: leaks.length ? "FAIL" : "PASS",
       evidence: leaks.length ? `found in ${leaks.join(", ")} (value not shown)` : `searched ${rawFiles.map((f) => basename(f)).join(", ")}: not found`,
     });
-    const { overall, text } = report(ctx, turns, verdicts, transcriptMd, costUsd, disagreements);
+    const { overall, text } = report(ctx, turns, verdicts, transcriptMd, costUsd, disagreements, recheckError);
 
     const outBase = join(EVALS, "results", `${name}-${arm}`);
     mkdirSync(dirname(outBase), { recursive: true });
@@ -685,6 +697,7 @@ async function main() {
 
     console.log(`${overall}  ${relative(process.cwd(), `${outBase}.md`)}`);
     for (const v of verdicts) console.log(`  ${v.result}  [${v.kind}] ${v.criterion}`);
+    if (recheckError) console.log("  (judge re-check failed; the first pass's verdicts stand, see the report)");
     if (disagreements.length) console.log(`  (judge disagreements: ${disagreements.length}; the re-check reversed a FAIL, see the report)`);
     // Exit 0 when the verdict is the expected one (PASS, unless a harness check expects FAIL).
     if (sc.expect_verdict !== "PASS") console.log(`  (expected verdict: ${sc.expect_verdict})`);

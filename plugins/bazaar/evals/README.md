@@ -77,7 +77,13 @@ expect_verdict: PASS             # FAIL only for harness checks of the judge its
 Free text after the frontmatter is for humans (why the scenario exists, what changed).
 ```
 
-`env:` entries pass test-only variables to the session (the env allowlist drops everything else). The plugin's SessionStart hook reads `BAZAAR_EVAL=1` plus `BAZAAR_EVAL_FORCE_ENV=local|remote|unknown` to fake the environment class; without `BAZAAR_EVAL=1` it ignores the override.
+`env:` entries pass test-only variables to the session (the env allowlist drops everything else).
+Each entry is `NAME=value`, and the name must start with `EVAL_` or `BAZAAR_EVAL`; anything else is
+an error. They reach the session's `claude` process, and so its hooks and MCP servers. The plugin's
+SessionStart hook reads `BAZAAR_EVAL=1` plus `BAZAAR_EVAL_FORCE_ENV=local|remote|unknown` to fake
+the environment class (the line `Bazaar dev environment: <class> (forced by the eval harness)`);
+without `BAZAAR_EVAL=1` it ignores the override. Without `env:`, the hook classifies the machine
+running the evals as it is (on a laptop: `local`).
 
 The frontmatter is a small YAML subset (`lib/frontmatter.mjs`). It takes scalars, `[a, b]` lists,
 `- item` lists and `|`/`>` blocks. Unknown keys are an error. A list item may start with a quoted
@@ -89,8 +95,20 @@ The placeholders also work in `pass` and `fail_if` criteria.
 
 ## What every run gets
 
-- **Mock Bazaar:** the runner starts a fresh `@bzr/bazaar-mock` on a free port, with its cwd in a
-  temp dir. It's stopped at the end.
+- **Mock Bazaar:** the runner starts a fresh `@bzr/bazaar-mock` on a free port of 127.0.0.1, with
+  its cwd in a temp dir. It's stopped at the end. It runs through the MCP package's mock launcher
+  (`mcp/dist/mock-launcher.mjs`), which exits when the runner's end of its stdin pipe closes, so a
+  runner killed in any way (even `kill -9`) can't leave a mock running.
+- **Two servers:** the plugin has two MCP servers, both started from `mcp/dist/server.js`:
+  - `bazaar`: the real Bazaar tools, here talking to the run's mock (this mock stands in for
+    cloud.bzr.dev, so "cloud mode" scenarios use it).
+  - `bazaar-dev` (`BAZAAR_DEV=1`): the **test copy** for local mode. On `dev_start` it starts its
+    own, separate mock (in `<workspace>/.bazaar-dev/mock/`, preferring port 3377, else a free one)
+    with the test app and test people. It never talks to the run's mock, and refuses to start if
+    `BAZAAR_URL` isn't a loopback address.
+
+  The staged `.mcp.json` gives both servers `BAZAAR_URL=<run's mock>` and the run's
+  `XDG_CONFIG_HOME`.
 - **The plugin:** a staged copy in a temp dir, without `evals/` and `node_modules/`, loaded with
   `--plugin-dir`. Its `.mcp.json` is rewritten so the server gets `BAZAAR_URL=<mock>` and
   `XDG_CONFIG_HOME=<temp dir>`. The runner refuses to start if that rewrite didn't take, so a run
@@ -104,8 +122,8 @@ The placeholders also work in `pass` and `fail_if` criteria.
   a minimal app with `bazaar.json` set to `{appId: "", devPort: 5173, pagesUrl: ""}`. Then come the
   scenario's `fixture` dirs, then `setup_script`, then (for `app-repo`) `git init` and one commit,
   so the tree starts clean. All follow-up turns use the same directory.
-- **Tools:** `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Skill`, the plugin's MCP tools
-  (`mcp__plugin_bazaar_bazaar__*`), and Bash limited to `npm *`, `npx *`, `git *` and `ls *`, plus
+- **Tools:** `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Skill`, the plugin's MCP tools from both
+  servers (`mcp__plugin_bazaar_bazaar__*` and `mcp__plugin_bazaar_bazaar-dev__*`), and Bash limited to `npm *`, `npx *`, `git *` and `ls *`, plus
   the scenario's `allow_tools`. The session runs in `dontAsk` mode, so anything else is denied. That
   includes `gh` unless a scenario allows it (with a stub). Claude Code's own read-only shell
   commands, such as `cat` and `tail`, are still auto-allowed inside the workspace. `Agent`,
@@ -164,6 +182,14 @@ The first prompt runs as `claude -p --session-id <uuid>`. Each followup runs as
 transcript renders each turn under its own heading. If a turn ends abnormally (for example
 `error_max_turns` or a timeout), the remaining followups are not sent, and the report says how many
 were skipped.
+
+**Limitation: the test copy doesn't survive between turns.** Each turn is a new `claude -p`
+process, which starts the plugin's MCP servers afresh. The `bazaar-dev` server stops its test copy
+when it exits, so every turn starts with no test copy: test people, their logins and test data from
+an earlier turn are gone (the run's own mock, used by the `bazaar` tools, lives for the whole run).
+A followup that relies on test data made in an earlier turn will see `dev_start` start a fresh,
+empty test copy. Write test-copy scenarios so everything they check happens within one turn, or
+seed the state they need with a setup script.
 
 ## Setup scripts
 

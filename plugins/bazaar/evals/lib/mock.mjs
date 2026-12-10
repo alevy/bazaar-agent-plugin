@@ -1,11 +1,15 @@
 // Starts a local @bzr/bazaar-mock (the devDependency of plugins/bazaar/mcp) for one eval run.
+// It runs through the MCP package's mock launcher (mcp/dist/mock-launcher.mjs, the one bazaar-dev
+// uses): the launcher exits when its stdin pipe closes, and this process holds the other end, so a
+// runner killed in any way (even SIGKILL) can't leave a mock running. The launcher also makes the
+// mock listen on 127.0.0.1 only.
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
-import { openSync, closeSync } from "node:fs";
+import { openSync, closeSync, existsSync } from "node:fs";
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -26,13 +30,21 @@ function mockBin(mcpDir) {
   return join(dirname(pkgPath), rel);
 }
 
+function launcher(mcpDir) {
+  for (const p of [join(mcpDir, "dist", "mock-launcher.mjs"), join(mcpDir, "src", "dev", "mock-launcher.mjs")]) {
+    if (existsSync(p)) return p;
+  }
+  throw new Error(`the mock launcher is missing in ${mcpDir} (run npm run build there)`);
+}
+
 /** Returns { url, devLogin({email, handle, name}), close() }. logFile receives the mock's output. */
 export async function startMock({ mcpDir, logFile }) {
   const port = await freePort();
-  const url = `http://localhost:${port}`;
+  const url = `http://127.0.0.1:${port}`;
   const cwd = await mkdtemp(join(tmpdir(), "bazaar-eval-mock-"));
   const fd = openSync(logFile, "a");
-  const child = spawn(process.execPath, [mockBin(mcpDir), "-p", String(port)], { cwd, stdio: ["ignore", fd, fd] });
+  // stdin: a pipe never written to; the launcher (and the mock with it) exits when it closes.
+  const child = spawn(process.execPath, [launcher(mcpDir), mockBin(mcpDir), "-p", String(port)], { cwd, stdio: ["pipe", fd, fd] });
   closeSync(fd);
   let exited = false;
   child.once("exit", () => (exited = true));

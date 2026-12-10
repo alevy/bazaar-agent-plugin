@@ -10,6 +10,11 @@ bash plugins/bazaar/evals/run.sh plugins/bazaar/evals/scenarios/smoke/plugin-loa
 bash plugins/bazaar/evals/run.sh <scenario.md> --without-skill bazaar-connect   # RED baseline
 ```
 
+To run everything (all scenarios with the skills, `test-template.sh`, `check-references.mjs` and the MCP
+server's `npm test`) and get a pass/fail table: `bash plugins/bazaar/evals/run-all.sh --sdk <bazaar>/sdk/src`
+(`-j <n>` scenarios at a time, default 4; logs in `results/run-all/`). It exits non-zero if anything
+failed; an `expect_verdict: FAIL` scenario counts as passed when it fails as expected.
+
 Options:
 
 - `--without-skill <name>`: runs against a copy of the plugin without `skills/<name>/`. The MCP

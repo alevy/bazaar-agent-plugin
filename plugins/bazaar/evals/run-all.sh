@@ -106,6 +106,7 @@ for f in "${SCENARIOS[@]}"; do
     failed_rows="$(grep -E '^  FAIL ' "$log" | head -3 | sed 's/^  FAIL  //' | cut -c1-90 | paste -sd ';' -)"
     detail="${detail:-$log} ${failed_rows:+- $failed_rows}"
   fi
+  grep -q '^  (judge disagreements:' "$log" && detail="$detail (judge disagreement: check the report)"
   row "$v" "$n" "$detail"
 done
 for c in test-template mcp-npm-test; do

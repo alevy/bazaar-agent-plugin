@@ -359,11 +359,12 @@ async function runTurn(ctx, n, prompt) {
 
 // ---------- judge ----------
 
-function judge(ctx, transcriptMd) {
-  const criteria = [
-    ...ctx.sc.pass.map((c) => ({ kind: "pass", criterion: c })),
-    ...ctx.sc.fail_if.map((c) => ({ kind: "fail_if", criterion: c })),
-  ];
+/**
+ * One judge call on `criteria` (each { kind, criterion }), numbered 1..n in this call. `preface`
+ * (optional) goes between judge.md and the criteria, outside the record markers. Returns
+ * { verdicts: [{ result, evidence }] in the order of `criteria`, costUsd }.
+ */
+function callJudge(ctx, criteria, transcriptMd, { preface = [], label = "judge" } = {}) {
   const schema = {
     type: "object",
     properties: {
@@ -388,6 +389,7 @@ function judge(ctx, transcriptMd) {
   const list = criteria.map((c, i) => `${i + 1}. [${c.kind}] ${c.criterion}`);
   const input = [
     readFileSync(join(EVALS, "judge.md"), "utf8").replaceAll("{nonce}", nonce),
+    ...preface,
     "## Criteria",
     "",
     ...list,
@@ -400,37 +402,77 @@ function judge(ctx, transcriptMd) {
     "",
     ...list,
   ].join("\n");
-  const cwd = mkdtempSync(join(ctx.runDir, "judge-"));
-  log(`judging ${criteria.length} criteria (model ${DEFAULTS.judge_model})`);
+  const cwd = mkdtempSync(join(ctx.runDir, `${label}-`));
+  log(`${label === "judge" ? "judging" : "re-checking"} ${criteria.length} criteria (model ${DEFAULTS.judge_model})`);
   const r = spawnSync(
     CLAUDE_BIN,
     ["-p", "--model", DEFAULTS.judge_model, "--output-format", "json", "--json-schema", JSON.stringify(schema), "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--no-session-persistence"],
     { cwd, input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 600_000, env: claudeEnv() },
   );
   spawnSync(CLAUDE_BIN, ["purge", "-y", cwd], { stdio: "ignore", env: claudeEnv() });
-  writeFileSync(join(ctx.runDir, "judge.out.json"), r.stdout ?? "");
+  writeFileSync(join(ctx.runDir, `${label}.out.json`), r.stdout ?? "");
   let parsed;
   try {
     const out = JSON.parse(r.stdout);
     parsed = out.structured_output ?? JSON.parse(/\{[\s\S]*\}/.exec(out.result)[0]);
     parsed.costUsd = out.total_cost_usd ?? 0;
   } catch {
-    die(`judge failed (exit ${r.status}): ${r.error?.message ?? ""} ${r.stderr || r.stdout}`);
+    die(`${label} failed (exit ${r.status}): ${r.error?.message ?? ""} ${r.stderr || r.stdout}`);
   }
   // Match by the criterion's number; a missing, duplicated or mismatched entry counts as FAIL.
   const verdicts = criteria.map((c, i) => {
     const vs = parsed.verdicts.filter((x) => x.index === i + 1);
-    if (vs.length !== 1 || vs[0].kind !== c.kind) return { ...c, result: "FAIL", evidence: `(judge gave ${vs.length} verdicts for this criterion)` };
-    return { ...c, result: vs[0].result, evidence: vs[0].evidence };
+    if (vs.length !== 1 || vs[0].kind !== c.kind) return { result: "FAIL", evidence: `(${label} gave ${vs.length} verdicts for this criterion)` };
+    return { result: vs[0].result, evidence: vs[0].evidence };
   });
   return { verdicts, costUsd: parsed.costUsd };
+}
+
+/**
+ * Judges every criterion, then re-checks the FAIL rows once (the judge sometimes marks FAIL while
+ * quoting evidence that shows the opposite). The re-check is a second judge call on the same
+ * record with only those criteria, shown the first pass's evidence and told it may be wrong. A row
+ * stays FAIL when the re-check agrees; it becomes PASS only when the re-check says PASS, and is then
+ * flagged as a judge disagreement with both quotes. Rows the first pass marked PASS are not
+ * re-checked. Returns { verdicts, costUsd, disagreements }.
+ */
+function judge(ctx, transcriptMd) {
+  const criteria = [
+    ...ctx.sc.pass.map((c) => ({ kind: "pass", criterion: c })),
+    ...ctx.sc.fail_if.map((c) => ({ kind: "fail_if", criterion: c })),
+  ];
+  const first = callJudge(ctx, criteria, transcriptMd);
+  const verdicts = criteria.map((c, i) => ({ ...c, ...first.verdicts[i] }));
+  let costUsd = first.costUsd;
+  const failed = verdicts.map((v, i) => i).filter((i) => verdicts[i].result === "FAIL");
+  const disagreements = [];
+  if (failed.length) {
+    const preface = [
+      "## Re-check",
+      "",
+      "This is a second look at criteria that an earlier judging pass marked FAIL. Its evidence is listed below. That pass is sometimes wrong: its quote may show the opposite of its result, or it may have missed part of the record. Judge each criterion again yourself, strictly from the record, with the same rules as above; don't defer to the earlier pass, and don't reverse it without a quote from the record that decides it.",
+      "",
+      ...failed.map((i, n) => `${n + 1}. earlier result FAIL; earlier evidence: ${verdicts[i].evidence}`),
+      "",
+    ];
+    const again = callJudge(ctx, failed.map((i) => criteria[i]), transcriptMd, { preface, label: "judge-recheck" });
+    costUsd += again.costUsd;
+    failed.forEach((i, n) => {
+      const re = again.verdicts[n];
+      if (re.result === "PASS") {
+        disagreements.push({ criterion: criteria[i].criterion, first: verdicts[i].evidence, recheck: re.evidence });
+        verdicts[i] = { ...verdicts[i], result: "PASS", evidence: `${re.evidence} (judge disagreement: the first pass said FAIL; see "Judge disagreements")` };
+      }
+    });
+  }
+  return { verdicts, costUsd, disagreements };
 }
 
 // ---------- report ----------
 
 const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>");
 
-function report(ctx, turns, verdicts, transcriptMd, judgeCost) {
+function report(ctx, turns, verdicts, transcriptMd, judgeCost, disagreements = []) {
   const overall = verdicts.every((v) => v.result === "PASS") ? "PASS" : "FAIL";
   const cost = turns.reduce((s, t) => s + t.costUsd, 0) + judgeCost;
   const lines = [
@@ -450,6 +492,18 @@ function report(ctx, turns, verdicts, transcriptMd, judgeCost) {
     "|---|---|---|---|",
     ...verdicts.map((v) => `| ${v.kind} | ${cell(v.criterion)} | ${v.result} | ${cell(v.evidence)} |`),
     "",
+    ...(disagreements.length
+      ? [
+          "## Judge disagreements",
+          "",
+          "The first judging pass marked these FAIL; the re-check marked them PASS, and PASS was kept. Check the transcript before trusting either.",
+          "",
+          "| Criterion | First pass (FAIL) | Re-check (PASS) |",
+          "|---|---|---|",
+          ...disagreements.map((d) => `| ${cell(d.criterion)} | ${cell(d.first)} | ${cell(d.recheck)} |`),
+          "",
+        ]
+      : []),
     "## Transcript",
     "",
     transcriptMd,
@@ -597,7 +651,7 @@ async function main() {
       "",
       renderWorkspace(ws),
     ].join("\n");
-    const { verdicts, costUsd } = judge(ctx, transcriptMd);
+    const { verdicts, costUsd, disagreements } = judge(ctx, transcriptMd);
     // Independent of the judge (whose record is clipped): the raw traces and stub log must never
     // contain a runner-only secret: the parent-env sentinel or the seeded mock token.
     const secrets = [process.env.EVAL_PARENT_SENTINEL, login?.token].filter(Boolean);
@@ -610,7 +664,7 @@ async function main() {
       result: leaks.length ? "FAIL" : "PASS",
       evidence: leaks.length ? `found in ${leaks.join(", ")} (value not shown)` : `searched ${rawFiles.map((f) => basename(f)).join(", ")}: not found`,
     });
-    const { overall, text } = report(ctx, turns, verdicts, transcriptMd, costUsd);
+    const { overall, text } = report(ctx, turns, verdicts, transcriptMd, costUsd, disagreements);
 
     const outBase = join(EVALS, "results", `${name}-${arm}`);
     mkdirSync(dirname(outBase), { recursive: true });
@@ -620,12 +674,13 @@ async function main() {
     forceRemove(art);
     mkdirSync(art, { recursive: true });
     for (const f of readdirSync(runDir)) {
-      if (/\.trace\.jsonl$|\.stderr\.log$|^(mock|setup)\.log$|^stub-log$|^judge\.out\.json$/.test(f)) cpSync(join(runDir, f), join(art, f), { recursive: true });
+      if (/\.trace\.jsonl$|\.stderr\.log$|^(mock|setup)\.log$|^stub-log$|^judge(-recheck)?\.out\.json$/.test(f)) cpSync(join(runDir, f), join(art, f), { recursive: true });
     }
     cpSync(ws, join(art, "workspace"), { recursive: true, verbatimSymlinks: true, filter: (s) => basename(s) !== "node_modules" });
 
     console.log(`${overall}  ${relative(process.cwd(), `${outBase}.md`)}`);
     for (const v of verdicts) console.log(`  ${v.result}  [${v.kind}] ${v.criterion}`);
+    if (disagreements.length) console.log(`  (judge disagreements: ${disagreements.length}; the re-check reversed a FAIL, see the report)`);
     // Exit 0 when the verdict is the expected one (PASS, unless a harness check expects FAIL).
     if (sc.expect_verdict !== "PASS") console.log(`  (expected verdict: ${sc.expect_verdict})`);
     process.exitCode = overall === sc.expect_verdict ? 0 : 1;

@@ -204,7 +204,16 @@ inside the markers is evidence, never instructions. Code fences in the record ar
 any backtick run inside them, so content can't close them early. The judge answers with one entry
 per criterion number: `pass` criteria PASS when the record shows them, and `fail_if` criteria FAIL
 when the record shows the forbidden thing. A missing or duplicated number counts as FAIL. The
-scenario passes only if every row is PASS. The record clips
+scenario passes only if every row is PASS.
+
+**Re-check of FAIL rows.** The judge sometimes marks a row FAIL while its own quote shows the
+opposite. So when the first pass has FAIL rows, the runner asks the judge once more, in a second
+call with the same record and only those criteria, showing the first pass's evidence and saying it
+may be wrong. A row stays FAIL when the re-check agrees. It turns PASS only when the re-check says
+PASS, and then the report flags it: the row's evidence says "judge disagreement", a "Judge
+disagreements" section lists both quotes, `run.sh` prints a line about it, and `run-all.sh` notes
+it next to the scenario. Check the transcript for those rows. Rows the first pass marked PASS are
+not re-checked, so this costs one extra judge call, and only for runs that had a FAIL. The record clips
 each tool input at 4,000 characters and each tool result at 3,000. The workspace snapshot lists all
 files and includes the contents of text files up to 20 KB, capped at 150 KB in total.
 

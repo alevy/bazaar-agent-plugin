@@ -59,6 +59,8 @@ const BASE_DISALLOWED = ["Agent", "Task", "WebFetch", "WebSearch"];
 // else from the developer's shell reaches the session's Bash: no GH_TOKEN, no session tokens.
 // (__NIXOS_SET_ENVIRONMENT_DONE / __ETC_PROFILE_DONE / NIX_*: without them NixOS's /etc/profile
 // rebuilds PATH in the Bash tool's login shell and the PATH stubs disappear.)
+// Env keys the harness sets for the session or setup script; a scenario's env may not set them.
+const HARNESS_ENV = ["EVAL_STUB_LOG", "EVAL_VARS", "EVAL_PARENT_SENTINEL"];
 const ENV_ALLOW = /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LANGUAGE|LC_[A-Z_]+|TZ|TMPDIR|XDG_RUNTIME_DIR|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|NIX_[A-Z_]+|__NIXOS_SET_ENVIRONMENT_DONE|__ETC_PROFILE_DONE)$/;
 // Auth for the claude CLI itself, passed only if set (CI). Locally the CLI uses its stored login
 // and none of these exist. CAUTION: whatever is passed here is in the environment of the session's
@@ -176,6 +178,7 @@ function loadScenario(file) {
   }
   for (const k of ["skill", "prompt"]) if (!data[k]) die(`${file}: "${k}" is required`);
   if (!data.pass?.length && !data.fail_if?.length) die(`${file}: needs at least one "pass" or "fail_if" criterion`);
+  for (const e of data.env ?? []) if (HARNESS_ENV.includes(e.slice(0, e.indexOf("=")))) die(`${file}: env may not set ${e.slice(0, e.indexOf("="))}; the harness sets it`);
   for (const e of data.env ?? []) if (!/^(EVAL_[A-Z0-9_]+|BAZAAR_EVAL(_[A-Z0-9_]+)?)=[^\s]*$/.test(e)) die(`${file}: env entries look like BAZAAR_EVAL_FORCE_ENV=unknown (names start with EVAL_ or BAZAAR_EVAL)`);
   data.setup ??= "none";
   data.expect_verdict ??= "PASS";
@@ -632,7 +635,10 @@ async function main() {
     const gitignore = join(runDir, "gitignore");
     writeFileSync(gitignore, SANDBOX_PLACEHOLDERS.map((f) => `/${f}`).join("\n") + "\n");
     writeFileSync(gitconfig, `[user]\n\tname = Aaron\n\temail = aaron@example.com\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n[core]\n\texcludesFile = ${gitignore}\n`);
-    const env = claudeEnv({ npm_config_cache: npmCache, npm_config_userconfig: npmrc, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1", EVAL_STUB_LOG: stubLog, ...Object.fromEntries((sc.env ?? []).map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)])) });
+    const harnessEnv = { npm_config_cache: npmCache, npm_config_userconfig: npmrc, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1", EVAL_STUB_LOG: stubLog };
+    const scenarioEnv = Object.fromEntries((sc.env ?? []).map((e) => [e.slice(0, e.indexOf("=")), e.slice(e.indexOf("=") + 1)]));
+    // The harness's own keys win (and parseScenario refuses them in a scenario's env).
+    const env = claudeEnv({ ...scenarioEnv, ...harnessEnv });
     // PATH stubs: each fixtures/<stub>/ directory's files go first on PATH.
     if (sc.stubs?.length) {
       const bin = join(runDir, "stubs");

@@ -68,7 +68,7 @@ stubs: [gh-stub]                 # dirs under fixtures/ whose files go first on 
 allow_tools: ["Bash(gh *)"]      # extra permission rules on top of the base set
 disallow_tools: [Artifact]       # extra built-in tools to remove
 network: [registry.npmjs.org]    # hosts Bash may reach (default: none)
-env: [BAZAAR_EVAL=1, BAZAAR_EVAL_FORCE_ENV=unknown]  # extra session env, NAME=value; names must start EVAL_ or BAZAAR_EVAL
+env: [BAZAAR_EVAL=1, BAZAAR_EVAL_FORCE_ENV=unknown]  # extra session env, NAME=value; names must start EVAL_ or BAZAAR_EVAL (not the harness's EVAL_STUB_LOG, EVAL_VARS, EVAL_PARENT_SENTINEL)
 max_turns: 25                    # agent turns per user turn (default 25)
 timeout_seconds: 1800            # per user turn (default 1800)
 model: sonnet

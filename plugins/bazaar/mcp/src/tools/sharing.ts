@@ -10,15 +10,21 @@ export const register: ToolModule = (server, ctx) => {
   server.registerTool(
     "permissions_list",
     {
-      description: "Lists who has been granted access to the app's collections. Each entry starts with a plain-language sentence.",
-      inputSchema: { appId, collection: z.string().min(1).optional().describe("Only this collection") },
+      description: "Lists who has been granted access to the app's collections. Each entry starts with a plain-language sentence. Bazaar's built-in permissions on reserved collections (names starting with _) are hidden unless includeSystem is true or a specific collection is given.",
+      inputSchema: {
+        appId,
+        collection: z.string().min(1).optional().describe("Only this collection"),
+        includeSystem: z.boolean().default(false).describe("Also show permissions on reserved collections whose names start with _ (default false)"),
+      },
       annotations: { title: "List permissions", readOnlyHint: true },
     },
     safe(async (a) => {
-      const perms = await withData(ctx, a.appId, (d) => d.permissionsList({ collectionName: a.collection }));
+      const all = await withData(ctx, a.appId, (d) => d.permissionsList({ collectionName: a.collection }));
+      const perms = a.collection || a.includeSystem ? all : all.filter((p) => !p.collectionName?.startsWith("_"));
+      const myId = perms.some((p) => p.granteeType === "team") ? (await (await ctx.auth.dashboard()).me()).id : undefined;
       return json(
         perms.map((p) => ({
-          summary: describeGrant({ ...p, collectionName: p.collectionName ?? "(all collections)" }),
+          summary: describeGrant({ ...p, isOwnTeam: p.granteeType === "team" && !!p.granteeId && p.granteeId === myId, collectionName: p.collectionName ?? "(all collections)" }),
           permissionId: p.id,
         })),
       );

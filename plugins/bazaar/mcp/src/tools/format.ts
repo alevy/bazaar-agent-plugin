@@ -93,18 +93,20 @@ type Grant = {
   granteeType: GranteeType;
   granteeId?: string;
   granteeLabel?: string;
+  /** The grantee is the current user's own personal team. */
+  isOwnTeam?: boolean;
   types: PermissionType[];
   filter?: Filter;
 };
 
-function grantee(g: Pick<Grant, "granteeType" | "granteeId" | "granteeLabel">): string {
+function grantee(g: Pick<Grant, "granteeType" | "granteeId" | "granteeLabel" | "isOwnTeam">): string {
   const who = g.granteeLabel ?? g.granteeId;
   const named = (n: string) => (who ? `${n} ${who}` : n);
   switch (g.granteeType) {
     case "any": return "Anyone";
     case "admins": return "Admins";
     case "user": return named("User");
-    case "team": return named("Team");
+    case "team": return g.isOwnTeam ? "Your team" : named("Team");
     case "org": return named("Org");
     case "group": return named("Group");
   }

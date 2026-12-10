@@ -6,6 +6,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PastedTokenProvider } from "../src/auth/pasted-token.js";
 import { buildServer } from "../src/server.js";
+import { toCsv } from "../src/tools/data.js";
 import { startMockBazaar, type MockBazaar } from "./mock-bazaar.js";
 
 let mock: MockBazaar;
@@ -168,5 +169,11 @@ describe("data tools", () => {
     const r = await call("collections_list", { appId: "nope" });
     expect(r.isError).toBe(true);
     expect(r.text).toContain("not one of your apps");
+  });
+});
+
+describe("toCsv column order", () => {
+  it("puts id first, then other keys in first-seen order", () => {
+    expect(toCsv([{ name: "a", id: "1", z: 1 }, { a: 2, id: "2" }]).split("\r\n")[0]).toBe("id,name,z,a");
   });
 });

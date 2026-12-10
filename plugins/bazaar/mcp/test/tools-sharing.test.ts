@@ -24,6 +24,10 @@ describe("describeGrant", () => {
       describeGrant({ collectionName: "experiments", granteeType: "team", granteeId: "t1", granteeLabel: "core-wg", types: ["read", "update"], filter: { status: "open" } }),
     ).toBe("Team core-wg can read and update `experiments` where status = open.");
   });
+  it("renders the user's own team as Your team", () => {
+    expect(describeGrant({ ...base, granteeType: "team", granteeId: "t1", isOwnTeam: true, types: ["read"] })).toBe("Your team can read `rsvps`.");
+    expect(describeGrant({ ...base, granteeType: "team", granteeId: "t1", isOwnTeam: false, types: ["read"] })).toBe("Team t1 can read `rsvps`.");
+  });
   it("renders filter operators", () => {
     const f = (filter: Record<string, unknown>) => describeGrant({ ...base, types: ["read"], filter });
     expect(f({ a: { $eq: 1 } })).toBe("Anyone can read `rsvps` where a = 1.");
@@ -131,6 +135,27 @@ describe("sharing tools", () => {
     expect(JSON.parse((await call("links_list", { appId })).text).some((l: any) => l.linkId === id)).toBe(true);
     await call("links_delete", { appId, linkId: id, confirm: true });
     expect(JSON.parse((await call("links_list", { appId })).text).some((l: any) => l.linkId === id)).toBe(false);
+  });
+
+  it("permissions_list hides _-prefixed collections unless includeSystem or collection is given", async () => {
+    const all = JSON.parse((await call("permissions_list", { appId, includeSystem: true })).text);
+    const sys = all.filter((p: any) => p.summary.includes("`_"));
+    expect(sys.length).toBeGreaterThan(0);
+    const def = JSON.parse((await call("permissions_list", { appId })).text);
+    expect(def.some((p: any) => p.summary.includes("`_"))).toBe(false);
+    expect(def.length).toBe(all.length - sys.length);
+    const explicit = JSON.parse((await call("permissions_list", { appId, collection: "_permissions" })).text);
+    expect(explicit.length).toBeGreaterThan(0);
+    const tools = (await client.listTools()).tools;
+    expect(tools.find((t) => t.name === "permissions_list")!.description).toMatch(/includeSystem/);
+  });
+
+  it("labels the user's own team as Your team", async () => {
+    const me = /Id: (\S+)/.exec((await call("bazaar_whoami")).text)![1]!;
+    const g = await call("permissions_grant", { appId, collection: "rsvps", granteeType: "team", granteeId: me, types: ["read"] });
+    const id = /Permission id: (\S+)/.exec(g.text)![1]!;
+    const list = JSON.parse((await call("permissions_list", { appId, collection: "rsvps" })).text);
+    expect(list.find((p: any) => p.permissionId === id).summary).toBe("Your team can read `rsvps`.");
   });
 
   it("granted_list returns an array", async () => {

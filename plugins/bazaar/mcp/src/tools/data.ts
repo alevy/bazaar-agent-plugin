@@ -48,8 +48,8 @@ export function csvField(v: unknown): string {
 }
 
 export function toCsv(docs: Doc[]): string {
-  const cols: string[] = [];
-  const seen = new Set<string>();
+  const cols: string[] = ["id"];
+  const seen = new Set<string>(cols);
   for (const d of docs) for (const k of Object.keys(d)) if (!seen.has(k)) (seen.add(k), cols.push(k));
   const rows = [cols.map(csvField).join(","), ...docs.map((d) => cols.map((c) => csvField(d[c])).join(","))];
   return rows.join("\r\n") + "\r\n";

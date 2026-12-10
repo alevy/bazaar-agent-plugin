@@ -1,8 +1,11 @@
 # bazaar-build eval results
 
 Results files: `evals/results/bazaar-build/<scenario>-{with,without}.md` (git-ignored). Both scenarios
-use `build.setup.sh` (removes the app-repo placeholder app, writes `.env.local` with
-`VITE_BAZAAR_URI=<mock>`) and `network: [registry.npmjs.org]`; `npm install` works in the sandbox.
+use `build.setup.sh` (removes the app-repo placeholder app) and `network: [registry.npmjs.org]`;
+`npm install` works in the sandbox. Since review fix round 1, `npm run dev` is disallowed
+(`disallow_tools`), because a background dev server keeps a `claude -p` run alive, so the skill's
+"refused: tell the user the command" fallback is exercised; and no `.env.local` is written (the build
+never contacts `bazaarUri`).
 
 ## RED (without skill)
 
@@ -44,3 +47,24 @@ the skill skips it when `CLAUDE_CODE_ENTRYPOINT` is `sdk-cli` or can't be read; 
 refused under `dontAsk`, so every run took the "tell the user the command" branch. `cp` from the
 staged plugin was refused even with `Bash(cp *)` allowed, so the template was always recreated with
 Read + Write (pinned versions kept; `npm install` wrote the lockfile).
+
+## Review fix round 1
+
+Changes:
+- Skill section 3: create every missing collection on every login (`collections.list` / `create`), for
+  all apps. Section 4 points at that rule; no placeholder documents.
+- Skill section 3: no `as unknown as` / `as any` / `as never`; read the SDK `.d.ts`; `npm install` runs
+  right after the template so the types are there.
+- Skill section 6: always `npm run dev` in the background; if refused, one plain line plus the
+  command. The `CLAUDE_CODE_ENTRYPOINT` check is gone.
+- Minors: the "send your id" screen has a Copy button; the reply says when Leave only hides locally.
+- sdk.md: `getUser({ handle })` or `getUser({ userId })` (not `{ id }`).
+- Scenarios: added "no `as unknown as` in `src/`" (both) and "pre-creates `lists`, `items`,
+  `memberships` on login" (grocery); the dev criterion now expects the fallback, in plain words.
+
+| Run | grocery-build | tock-build | Notes |
+|---|---|---|---|
+| F1 | PASS | FAIL | tock never ran npm after a refused `cp`/`ls` (said "Bash was refused") |
+| F2 | PASS | FAIL | judge: reply said "the sandbox refused" (criterion then reworded: saying a command was refused is fine; launch-mode talk is not) |
+| F3 | PASS | PASS | by hand: grocery had one DOM `as unknown as HTMLInputElement` (judge missed it); tock seeded `labels` with an `_init` placeholder in turn 2 |
+| F4 (final) | PASS | PASS | by hand: no casts in either `src/`; `collections.list` + `create` on login in both; `getUser({ userId })`; Copy button; build clean; `npm run dev` tried in background, refused, user told in plain words |

@@ -23,11 +23,12 @@ Run shell commands one at a time (no `&&` chains or `cat` of many files: use the
 
 ## 1. Project files
 
-- **No `package.json`, or a placeholder one without `@bzr/bazaar` in its dependencies:** copy this skill's `template/` folder (next to this file) into the project with `cp -rn <this skill's directory>/template/. .`, run on its own. `-n` never overwrites, so `docs/`, `bazaar.json` and `README.md` stay. It adds `package.json`, `package-lock.json`, `index.html`, `vite.config.ts`, `tsconfig.json`, `src/`, `.gitignore`. A placeholder `package.json`, `index.html` or `src/main.ts` that was already there: copy the template's version over it explicitly. If `cp` isn't allowed, recreate each template file with Read + Write, keeping its pinned versions (skip `package-lock.json`; `npm install` writes one).
+- **No `package.json`, or a placeholder one without `@bzr/bazaar` in its dependencies:** copy this skill's `template/` folder (next to this file) into the project with `cp -rn <this skill's directory>/template/. .`, run on its own. `-n` never overwrites, so `docs/`, `bazaar.json` and `README.md` stay. It adds `package.json`, `package-lock.json`, `index.html`, `vite.config.ts`, `tsconfig.json`, `src/`, `.gitignore`. A placeholder `package.json`, `index.html` or `src/main.ts` that was already there: copy the template's version over it explicitly. If `cp` isn't allowed, recreate each template file with Read + Write, keeping its pinned versions (skip `package-lock.json`; `npm install` writes one). That's an internal detail; don't report it to the user.
 - **An existing Bazaar app:** change it in place.
 - Keep `src/bazaar.ts`: it sets `bazaarUri` explicitly (from `VITE_BAZAAR_URI`, else `https://cloud.bzr.dev`). Never remove that, or the dev server talks to a mock nobody started.
 - Set the app name in `package.json` (`name`, lowercase with dashes) and `index.html` `<title>`.
 - Replace the template's demo `src/main.ts` (notes + "share all my notes" link) entirely; don't keep its link unless the brief asks for links.
+- **Then run `npm install` right away, as its own command**, so the SDK's `.d.ts` files are there while you write code. Do this even if `cp`, `ls` or another command was refused: refusals are per command (a session may allow only `npm`, `git` and a few others), so a refused `cp` says nothing about `npm`.
 
 ## 2. Register the app with Bazaar
 
@@ -57,7 +58,10 @@ Implement **every screen in the brief's Screens section**, in the look from `sty
 
 Every share screen says in plain words who can do what ("Sam can edit Groceries") next to a Remove button.
 
+**Create collections up front.** Only a database's owner can create a collection in it; anyone else writing into a missing one (a friend adding the first item to a list you shared before you added any) gets `CollectionDoesNotExist`. So on every login the app calls `bzr.collections.list()` and `bzr.collections.create(name)` for each collection it uses that's missing, before anything else. Then every user's own database has them before anyone writes into it. Reads of someone else's data still treat `CollectionDoesNotExist` as empty.
+
 **Hard rules:**
+- **No `as unknown as`, `as any` or `as never` anywhere in `src/`**, and above all never around SDK results or arguments: SDK calls are typed. A cast hides a wrong call (`getUser({ id })` instead of `getUser({ userId })` compiles and silently returns nothing). When unsure of a shape, read the `.d.ts` files in `node_modules/@bzr/bazaar` after `npm install`, and let `npm run build` (tsc) catch mistakes.
 - Static app only. **Never add a server, API route, serverless function** (`api/`, `server/`, `functions/`), proxy, cron or webhook, and no `fetch` to any service other than Bazaar's SDK.
 - **No `.env` secrets.** `.env.local` may only hold `VITE_BAZAAR_URI`. The `appId` is public by design and lives in `bazaar.json`.
 - **Never grant `GranteeType.ANY`** unless the brief's sharing table says so.
@@ -70,8 +74,8 @@ When the brief has "Owner tasks handled in Claude" (pattern 7):
 
 - **No screens for the owner's chores** (creating experiments, adding records, closing, exporting). The owner asks you; you use the Bazaar console tools.
 - Put the owner's user id (from `bazaar_whoami`) in `src/config.ts` as `OWNER_ID`, and read the owner's data with `bzr.createContext({ ownerId: OWNER_ID })`. Writes visitors may make (e.g. their labels) also go through that context, with the brief's `$user` filter field set to the signed-in user's id (`(await bzr.social.getUser()).id`).
-- **Collections must exist before members touch them.** Only the owner can create a collection in the owner's database; a member reading or writing a missing one gets `CollectionDoesNotExist` (e.g. `labels` before anyone has labeled). So when the signed-in user is `OWNER_ID`, the app creates any missing collection on login (`bzr.collections.list()`, then `bzr.collections.create(name)`), and the final reply asks the owner to open the app once before inviting people. Collections you seed with `collection_insert_many` already exist.
-- When a visitor gets `NoPermission`, show a plain screen: "You're not in <group> yet. Send <owner> your Bazaar id: <id>", so the owner can ask you to add them.
+- **Collections:** the general rule in section 3 (create missing collections on login) covers the owner too; members can't create them in the owner's database. So the final reply asks the owner to open the app once before inviting people (e.g. `labels` exists only after that). Collections you seed with `collection_insert_many` already exist. Don't create an empty collection by inserting a placeholder document.
+- When a visitor gets `NoPermission`, show a plain screen: "You're not in <group> yet. Send <owner> your Bazaar id: <id>" with a Copy button, so the owner can ask you to add them.
 - **Set up access with the tools now**, as the brief's sharing table says:
   - group: `groups_create` with the members the brief names; if it names no user ids yet, create it with the owner as the first member (Bazaar rejects empty groups) and say how to add people: the console tools need user ids, not handles, so each person opens the app and sends the owner the id it shows them.
   - grants: `permissions_grant` for each row (e.g. `group` READ on the owner's collections; the filtered INSERT/READ/UPDATE grant on submissions).
@@ -79,14 +83,11 @@ When the brief has "Owner tasks handled in Claude" (pattern 7):
 
 ## 5. Install and build
 
-Run `npm install`, then `npm run build`, each as its own command. **A refused command doesn't mean the shell is off**: a refused `cat`, `cp` or chained command says nothing about `npm`, so always try `npm install` and `npm run build` themselves. Read the errors and fix them, and re-run until the build passes. Don't hand over an app that doesn't build. If `npm install` can't reach the network, say so plainly and stop there.
+Run `npm install` (if not done in section 1), then `npm run build`, each as its own command. **A refused command doesn't mean the shell is off**: always try `npm install` and `npm run build` themselves, and never tell the user you couldn't build without having run them. Read the errors and fix them, and re-run until the build passes. Don't hand over an app that doesn't build. If `npm install` can't reach the network, say so plainly and stop there.
 
 ## 6. Run it
 
-Start the dev server **without blocking**. Never run `npm run dev` in the foreground: it doesn't end.
-
-1. Run `echo "$CLAUDE_CODE_ENTRYPOINT"`. `sdk-cli` means a one-shot `claude -p` run, which waits for background commands to finish, so a dev server would hang it. If it prints `sdk-cli`, or you can't run that check, **don't start it**; tell the user to run `npm run dev` in a terminal in this folder (or to ask you again in the Claude app).
-2. Otherwise run `npm run dev` with the Bash tool's background option (`run_in_background: true`), and check its output once for the `localhost:5173` line. Port in use: an older dev server is probably still running; say so instead of starting another.
+Start the dev server with the Bash tool's background option: `npm run dev` with `run_in_background: true`. Never run it in the foreground; it doesn't end. Check its output once for the `localhost:5173` line. If the command is refused or fails (port already in use usually means an older dev server is still running), don't retry in other ways: say in one plain line that you couldn't start it from here, and tell the user to open a terminal in this folder and run `npm run dev`. Don't explain sandboxes, permission modes or how the session was launched.
 
 Then tell the user: open **http://localhost:5173** and log in with their Bazaar account. Login only works at that exact address. The app uses their real Bazaar data, the same data the console tools see.
 
@@ -95,7 +96,7 @@ Then tell the user: open **http://localhost:5173** and log in with their Bazaar 
 In plain language, in this order:
 
 1. **What's built:** the screens, one line each.
-2. **Who can see what:** list **every permission or link the app's code can create**, one line each, e.g. "Share with a person: they can view (or edit) that one list and its items; you can remove them anytime." Include links (who can open them, how many times), groups, pointer grants, and any grant you made with a tool. Say "Nothing is public" when nothing is granted to everyone.
+2. **Who can see what:** list **every permission or link the app's code can create**, one line each, e.g. "Share with a person: they can view (or edit) that one list and its items; you can remove them anytime." Include links (who can open them, how many times), groups, pointer grants, and any grant you made with a tool. Say "Nothing is public" when nothing is granted to everyone. If an action only looks like it removes access (e.g. leaving a household share only hides it on this device, because group grants have no granted entry to delete), say so.
 3. **How to try it:** open http://localhost:5173 and log in. To test sharing, use a **second Bazaar account in a private window** (or another browser): share from the first account and check it appears for the second under "Shared with me" (or, for an owner-operated app, that the second account can do what the brief says once added).
 4. **Next:** changes, or putting it online (`bazaar:bazaar-deploy`).
 
@@ -109,5 +110,7 @@ In plain language, in this order:
 | No "Shared with me" view, or relying on `granted.list` for group shares | `granted.list` + pointer docs |
 | `ANY` READ "so it works for everyone" | Only what the brief's table says |
 | An admin screen or seed script for an owner-operated app | Console tools (`collection_insert_many`, `permissions_grant`) |
-| `npm run dev` in the foreground | Background, or tell the user the command |
+| `npm run dev` in the foreground | Background; if refused, tell the user the command |
+| `as unknown as` around SDK calls | Typed calls; read the `.d.ts`; let tsc check |
+| A collection created only by the first write | Create all collections on login |
 | Ending without listing the grants | Section 7, item 2, every time |

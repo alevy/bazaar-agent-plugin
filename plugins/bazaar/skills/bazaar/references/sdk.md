@@ -160,7 +160,7 @@ Helpers: `isNoPermissionError`, `isUserDoesNotExistError`, `isNoAppUserError`. A
 
 ## Other APIs (use only when the brief needs them)
 
-`bzr.social` finds the user ids that grants need: `getUser({ handle })` (handle lookup ignores case), `contacts.list()`, and `openPopup(userId => ...)`, a Bazaar-hosted picker that hands back a chosen user's id. `bzr.files` (blob storage, beta), `bzr.orgs`, `bzr.market` (products and purchases, beta). Notifications, email and tables exist in the source as private/alpha: do not use them.
+`bzr.social` finds the user ids that grants need: `getUser({ handle })` or `getUser({ userId })` (not `{ id }`; no argument = the signed-in user; handle lookup ignores case), `contacts.list()`, and `openPopup(userId => ...)`, a Bazaar-hosted picker that hands back a chosen user's id. `bzr.files` (blob storage, beta), `bzr.orgs`, `bzr.market` (products and purchases, beta). Notifications, email and tables exist in the source as private/alpha: do not use them.
 
 ## Not in the SDK or docs (do not invent)
 

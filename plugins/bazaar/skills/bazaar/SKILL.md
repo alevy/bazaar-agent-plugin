@@ -1,6 +1,6 @@
 ---
 name: bazaar
-description: Use when the user mentions Bazaar, bzr.dev or cloud.bzr.dev; when they want to build a new app, website or small tool ("I want to build an app", "make me a little app for…") and the folder is empty or not yet a project; or when they talk about "my app" (can't log in, designing, changing, building or publishing it, its data or who has access) in a folder that has a bazaar.json or a docs/brief.md written by bazaar-scope.
+description: Use when the user mentions Bazaar, bzr.dev or cloud.bzr.dev; when they want to build a new app, website or small tool ("I want to build an app", "make me a little app for…") and the folder is empty or not yet a project; or when they talk about "my app" (picking up where they left off, can't log in, designing, changing, building or publishing it, its data or who has access) in a folder that has a bazaar.json or a docs/brief.md written by bazaar-scope.
 ---
 
 # Bazaar: start here
@@ -43,7 +43,7 @@ Otherwise go by the project state:
 | State | Next stage |
 |---|---|
 | No project | `bazaar-scope` |
-| Repo without `bazaar.json` | `bazaar-scope` (no `docs/brief.md`), `bazaar-design` (brief, no `docs/design/`), else `bazaar-build` |
+| Repo without `bazaar.json` | `bazaar-scope` (no `docs/brief.md`), `bazaar-design` (brief, no `docs/design/style.md`: design isn't finished until a look is picked, even if `look-*.html` mockups exist), else `bazaar-build` |
 | `bazaar.json` without `appId` | `bazaar-build` |
 | `appId` set, `pagesUrl` empty (built, not deployed) | `bazaar-deploy`, or `bazaar-build` to keep changing it |
 | `appId` and `pagesUrl` set (deployed) | ask what they want: change it (`bazaar-build`), fix it (`bazaar-debug`), manage data (`bazaar-console`) |

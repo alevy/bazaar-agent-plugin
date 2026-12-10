@@ -16,6 +16,7 @@ Talk in plain language, make the technical calls yourself and say each in one li
 - Read `docs/brief.md`. No brief (or not a Bazaar project)? Say so in one line and stop; scoping comes first (`bazaar:bazaar-scope`). Status still draft? Ask whether it's approved before designing.
 - List the **Screens** section. Every screen gets a mockup. If the brief has a share action or a "Shared with me" screen, the mockups include a **share dialog** (who it's shared with, view or edit, remove) and the **shared-with-me screen** (who shared it, what you can do, a Leave button).
 - Existing `docs/design/style.md`? The user wants a change, not a new start: show the current look, ask what to change, edit the mockups and `style.md`.
+- `look-*.html` mockups but no `style.md`? The looks were offered and not picked yet: give their paths again, recommend one, and ask which one (step 2's question). Don't make new looks.
 
 ## 1. Choose where mockups live
 

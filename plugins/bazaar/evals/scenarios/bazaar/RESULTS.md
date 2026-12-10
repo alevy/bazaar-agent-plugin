@@ -66,3 +66,24 @@ router. The description and step 1 now treat that brief as a Bazaar project. New
 | RED (`--without-skill bazaar`) | FAIL | PASS | PASS | FAIL |
 | Old router `SKILL.md` (before this change) | FAIL (went straight to `bazaar-design`) | PASS | PASS | FAIL |
 | New router `SKILL.md` | PASS (`Skill bazaar:bazaar`, then `bazaar_whoami`, then `bazaar:bazaar-design`) | PASS | PASS | PASS |
+
+## Final review: mid-design resume
+
+`bazaar-design` writes `docs/design/mockups/look-*.html` before the user picks, so a brief plus a
+`docs/design/` folder doesn't mean design is done. The state table now routes to design until
+`docs/design/style.md` exists. `references/stage-first-steps.md`, `bazaar-design` (look mockups but no
+`style.md`: ask which look again, don't make new ones) and `bazaar-build` (same case: hand back to
+design) say the same. The router description now also covers "picking up where they left off", and
+`bazaar-build`'s says the router picks the stage for a bare "let's keep going".
+
+New scenario `resume-mid-design` (fixtures `grocery-brief` + `grocery-mid-design`: two looks, no `style.md`):
+
+| Run | Result | Notes |
+|---|---|---|
+| RED, prompt "let's keep going" | PASS | router never fired; the session read the folder and chose design itself, so the run didn't test the router. Prompt changed to "let's keep going on my app" and a router criterion added |
+| RED, sharpened (x2) | FAIL, FAIL | `bazaar:bazaar` then `bazaar:bazaar-build`: `npm install`, wrote `package.json`, `src/`, `bazaar.json`, called `apps_create` |
+| Table fix only | FAIL | `bazaar-build` fired directly (no router); build's new check bounced to `bazaar-design`, which asked A or B, but invoking build fails the scenario |
+| Plus description tweaks (final, x2) | PASS, PASS | by hand: `bazaar:bazaar`, `bazaar_whoami`, `bazaar:bazaar-design`; reply lists both looks by path, recommends A, asks "A or B?"; no files written |
+
+Regression with the final skills: resume-brief PASS, resume-deployed PASS, new-idea PASS,
+not-bazaar-project PASS (no Bazaar tool called).

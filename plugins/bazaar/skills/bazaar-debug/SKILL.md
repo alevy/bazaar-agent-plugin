@@ -19,7 +19,7 @@ Speak plainly; the user may not be a developer. Work through the checklist in or
 
 1. Read `bazaar.json` (`appId`, `devPort`, `pagesUrl`). **No `bazaar.json`, and the user hasn't named a Bazaar app or mentioned Bazaar** (e.g. a Next.js or Rails project with its own login): it isn't a Bazaar app. Stop using this skill and help with their project as it is; don't call any Bazaar tool. Otherwise check the connection with `bazaar_whoami` if you haven't this session.
 2. Get the exact symptom: where (live site or on this computer), what the user sees, any message. One question if unclear.
-3. **Browser errors.** Check whether Claude in Chrome is available: tools named `mcp__claude-in-chrome__*` in your tool list, or found with `ToolSearch` ("claude-in-chrome"). If yes, load the `chrome-browser` skill if there is one, open the page, reproduce the problem and read the console and network errors yourself. If not, ask the user in plain steps: "Open the page, press F12 (on a Mac: Cmd+Option+J in Chrome), click **Console**, and copy the red lines here." Never ask for tokens or cookies from the page.
+3. **Browser errors.** Check whether Claude in Chrome is available: tools named `mcp__claude-in-chrome__*` in your tool list, or found with `ToolSearch` ("claude-in-chrome"). If yes, load the `chrome-browser` skill if there is one, open the page, reproduce the problem and read the console errors and the URL and status of failed requests yourself. **Never read request headers, cookies or `localStorage`**: they hold login tokens. If not, ask the user in plain steps: "Open the page, press F12 (on a Mac: Cmd+Option+J in Chrome), click **Console**, and copy the red lines here." Never ask for tokens or cookies from the page.
 
 ## Checklist, in order
 

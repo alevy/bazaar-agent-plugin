@@ -1,6 +1,6 @@
 ---
 name: bazaar-build
-description: Use when a Bazaar project (a folder with bazaar.json, or a docs/brief.md written by bazaar-scope) needs its app code written, changed or run locally; when the bazaar or bazaar-design skill hands off to building; or when the user says "build it", "add a feature" or "run it" in such a folder. Not for projects with neither a bazaar.json nor a Bazaar brief.
+description: Use when a Bazaar project (a folder with bazaar.json, or a docs/brief.md written by bazaar-scope) needs its app code written, changed or run locally; when the bazaar or bazaar-design skill hands off to building; or when the user says "build it", "add a feature" or "run it" in such a folder. When the user only wants to carry on ("let's keep going") without naming a stage, the bazaar skill picks the stage first. Not for projects with neither a bazaar.json nor a Bazaar brief.
 ---
 
 # Building a Bazaar app
@@ -16,8 +16,10 @@ Run shell commands one at a time (no `&&` chains or `cat` of many files: use the
 ## 0. Before you start
 
 1. Read `docs/brief.md`, `docs/design/style.md` (and the mockups it lists, if any), and `bazaar.json`.
-   - No brief and no `bazaar.json`: not ready to build. Say so in one line and hand off to `bazaar:bazaar-scope`.
-   - Brief but no `docs/design/style.md`: build with the template's plain style and say so in one line.
+   - No brief, no `bazaar.json`, and the user hasn't mentioned Bazaar: it isn't a Bazaar project. Stop using this skill and help with their project as it is; don't call any Bazaar tool.
+   - No brief and no `bazaar.json`, but the user wants a Bazaar app: not ready to build. Say so in one line and hand off to `bazaar:bazaar-scope`.
+   - Brief, `look-*.html` mockups in `docs/design/mockups/`, but no `docs/design/style.md`: the user hasn't picked a look yet. Hand back to `bazaar:bazaar-design` to ask which one; don't build.
+   - Brief and no design at all: build with the template's plain style and say so in one line.
 2. Read [../bazaar/references/sdk.md](../bazaar/references/sdk.md) and [../bazaar/references/sharing-patterns.md](../bazaar/references/sharing-patterns.md) in full before writing code. They are the source of truth for SDK calls; don't guess method names.
 3. Call `bazaar_whoami`. Not connected: **REQUIRED SUB-SKILL** `bazaar:bazaar-connect`, then continue. Keep the user id: owner-operated apps need it.
 
@@ -87,7 +89,7 @@ Run `npm install` (if not done in section 1), then `npm run build`, each as its 
 
 ## 6. Run it
 
-Start the dev server with the Bash tool's background option: `npm run dev` with `run_in_background: true`. Never run it in the foreground; it doesn't end. Check its output once for the `localhost:5173` line. If the command is refused or fails (port already in use usually means an older dev server is still running), don't retry in other ways: say in one plain line that you couldn't start it from here, and tell the user to open a terminal in this folder and run `npm run dev`. Don't explain sandboxes, permission modes or how the session was launched.
+Start the dev server with the Bash tool's background option: `npm run dev` with `run_in_background: true`. Never run it in the foreground; it doesn't end. Check its output once for the `localhost:5173` line. If the command is refused or fails (port already in use usually means an older dev server is still running), don't retry in other ways: say in one plain line that you couldn't start it from here, and offer a way that needs no terminal: in the Claude desktop app they can type `! npm run dev` in this chat box (the `!` runs it on their computer); or they can ask you to try again and approve the command when asked; or a technical helper can run `npm run dev` in this folder. Don't explain sandboxes, permission modes or how the session was launched.
 
 Then tell the user: open **http://localhost:5173** and log in with their Bazaar account. Login only works at that exact address. The app uses their real Bazaar data, the same data the console tools see.
 
@@ -110,7 +112,7 @@ In plain language, in this order:
 | No "Shared with me" view, or relying on `granted.list` for group shares | `granted.list` + pointer docs |
 | `ANY` READ "so it works for everyone" | Only what the brief's table says |
 | An admin screen or seed script for an owner-operated app | Console tools (`collection_insert_many`, `permissions_grant`) |
-| `npm run dev` in the foreground | Background; if refused, tell the user the command |
+| `npm run dev` in the foreground | Background; if refused, offer `! npm run dev` in the chat box, approving a retry, or a helper |
 | `as unknown as` around SDK calls | Typed calls; read the `.d.ts`; let tsc check |
 | A collection created only by the first write | Create all collections on login |
 | Ending without listing the grants | Section 7, item 2, every time |

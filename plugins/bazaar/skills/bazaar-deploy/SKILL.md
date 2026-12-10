@@ -29,7 +29,7 @@ Talk in plain language. Make the technical calls yourself and say each in one li
    - `origin` belongs to someone else (for example a cloned template): don't push there. Offer a new repo under the user's account in the question.
    - If the repo to reuse is **private**, do the free-plan check below before asking.
 5. **Pick the repo name.** Use `package.json` `name`, or the app's name in lowercase with hyphens. Exception: a repo named `<owner>.github.io` is the user's personal site and is served at the root (see "User site" below).
-6. **The Pages URL** is `https://<owner>.github.io/<repo>/`: owner in lowercase, repo exactly as named, **always with the trailing slash**. The app builds its login return address as `window.location.origin + import.meta.env.BASE_URL`, which on Pages is exactly that string. Without the slash, or with a different case, Bazaar refuses the login. You know it now, before anything exists.
+6. **The Pages URL** is `https://<owner>.github.io/<repo>/`: owner in lowercase, repo exactly as named. **Register it with the trailing slash**: the app builds its login return address as `window.location.origin + import.meta.env.BASE_URL`, which on Pages is exactly that string. Bazaar also accepts a registered URL that lacks only that final slash, but a missing `/<repo>/`, `http` instead of `https`, a different case or another host never matches, and the login is refused. You know it now, before anything exists.
 
 **Private and the free plan.** Whenever the repo will be private (chosen or reused), check `gh api user --jq .plan.name`. If it's `free`, say Pages won't work on a private repo with this plan, and offer public, or upgrading first.
 
@@ -38,6 +38,7 @@ Talk in plain language. Make the technical calls yourself and say each in one li
 Say in one message:
 - what will happen: a new GitHub repo `<owner>/<repo>` (or the existing one), the code pushed to it, and GitHub Pages switched on. The app will then be at the Pages URL.
 - **what becomes public:** the website is public on the internet either way. Anyone with the link can open it, but they must log in to Bazaar to see any data, and they only see what has been shared with them. A **public** repo also lets anyone read the code. A **private** repo keeps the code hidden, but **GitHub Pages on a private repo needs a paid GitHub plan** (Pro, Team or Enterprise).
+- **what else a public repo shows:** everything committed, including `docs/brief.md` and the mockups in `docs/design/` (they may name real people), and, in an owner-operated app, the owner's Bazaar user id in `src/config.ts` (an id, not a password). Offer to leave `docs/` out of the public repo (add it to `.gitignore`) if they prefer.
 - your recommendation (public, unless the code holds something they don't want seen; there are no passwords in it).
 - one question: **"Public or private, and shall I go ahead?"**
 
@@ -61,7 +62,7 @@ Everything goes into **one commit and one push**, so there is exactly one deploy
 
    Check that the result lists the Pages URL.
 3. **Save it locally.** Set `"pagesUrl": "<Pages URL>"` in `bazaar.json`.
-4. **Commit.** If it isn't a git repo yet, run `git init -b main`. Run `git status --short` and look at what would go public. If anything is unexpected, such as `.env` files, keys, credentials, exports of real data or big binaries, name it, leave it out (add it to `.gitignore`) and mention it. Then `git add` the app's files and commit with a plain message ("Publish with GitHub Pages"). The workflow deploys from `main`. If the branch has another name, run `git branch -M main`.
+4. **Commit.** If it isn't a git repo yet, run `git init -b main`. Run `git status --short` and look at what would go public. If anything is unexpected, such as `.env` files, keys, credentials, exports of real data or big binaries, name it, leave it out (add it to `.gitignore`) and mention it. Leave `docs/` out too if the user asked (add `docs/` to `.gitignore`). Then `git add` the app's files and commit with a plain message ("Publish with GitHub Pages"). The workflow deploys from `main`. If the branch has another name, run `git branch -M main`.
 5. **Create the repo, turn on Pages, then push.** Pages goes on before the push, so the first run can deploy.
    - Create, without pushing:
      - No remote yet: `gh repo create <repo> --public --source=. --remote=origin` (or `--private`).
@@ -72,6 +73,7 @@ Everything goes into **one commit and one push**, so there is exactly one deploy
    - If `git remote add` fails with "could not lock config file", or the push can't reach github.com, the session is sandboxed. Ask the user to type the command themselves with `!` in front (e.g. `! git push origin main`), then carry on.
 6. **Wait for this commit's deploy.** Get the commit with `git rev-parse HEAD`. Then find its run: `gh run list --workflow pages.yml --commit <sha> --limit 1 --json databaseId --jq '.[0].databaseId'`. It can take a few seconds to appear, so if it prints nothing or `null`, wait 5 seconds and try again, up to about 6 times. Then run `gh run watch <id> --exit-status` and tell the user it usually takes one to three minutes.
    - Always watch the run for the commit you just pushed. An older run marked **cancelled** is normal (a newer push replaced it) and is not a failure.
+   - No run for this commit after the retries: check that Actions is enabled for the repo (`gh api repos/<owner>/<repo>/actions/permissions --jq .enabled`) and that `.github/workflows/pages.yml` is in the pushed commit (`git ls-tree -r HEAD --name-only`). Tell the user plainly what you found (for example "GitHub Actions is switched off for this repo, so nothing built the site") and how it gets fixed.
    - If *this* run fails, read `gh run view <id> --log-failed`, explain it in plain words, fix it, commit and push (the yes they gave covers fixes to this deploy), and watch the new commit's run.
 7. **Check the site.** Run `curl -s -o /dev/null -w '%{http_code}' <Pages URL>`. It should print `200`. A 404 just after the first deploy usually means GitHub is still publishing, so wait about 30 seconds and try again, up to about 3 minutes.
 8. **Hand over.** Give the link and ask the user to **open it and log in** to check that login works on the live site. Summarize in plain words:
@@ -89,7 +91,7 @@ Only use this name if the user asks for their personal site. Otherwise pick a no
 
 ## Already deployed (`pagesUrl` set)
 
-Changes go online with a push to `main`, and pushing needs the user's yes like before. If login fails on the live site, check `apps_get`: is the exact `pagesUrl` (trailing slash) among the redirect URIs, and is `url` set to it? Fix that with `apps_update`, or use `bazaar:bazaar-debug`.
+Changes go online with a push to `main`, and pushing needs the user's yes like before. If login fails on the live site, check `apps_get`: is `pagesUrl` among the redirect URIs (with the trailing slash; one missing only the final slash also matches, but not one missing `/<repo>/`, using `http`, or on another host), and is `url` set to it? Fix that with `apps_update`, or use `bazaar:bazaar-debug`.
 
 ## Red flags: stop
 
@@ -98,7 +100,7 @@ Changes go online with a push to `main`, and pushing needs the user's yes like b
 | "They asked to put it online, that's consent" | The request isn't a yes to *public*. Ask public or private and wait. |
 | "'Hmm, let me think' / 'maybe' / 'sounds ok?'" | That isn't a yes. Nothing gets created or pushed. |
 | "I'll create the repo private first, it's harmless" | It still creates something on their account. Ask first. |
-| "Pages URL without the trailing slash looks cleaner" | Login compares exactly. Use `https://<owner>.github.io/<repo>/`. |
+| "`https://<owner>.github.io` is close enough" | Register `https://<owner>.github.io/<repo>/`, with the slash, as the app sends it. Only the final slash may differ; a missing `/<repo>/`, `http` or another host is refused. |
 | "Redirect URI added, done" | Also set the app `url`, or share links point at localhost. |
 | "I'll ask for a GitHub token to save them a step" | Never. They run `! gh auth login`. |
 | "The latest run says cancelled, the deploy failed" | Watch the run for the commit you pushed (`--commit <sha>`). A cancelled older run is normal. |

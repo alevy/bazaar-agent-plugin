@@ -44,3 +44,9 @@ hasn't mentioned Bazaar or named a Bazaar app, like the router's step 1.
 | bazaar/not-bazaar-project | FAIL, FAIL | PASS, PASS |
 | login-redirect | PASS | PASS |
 | shared-not-visible | PASS | PASS |
+
+## Final review (minor)
+
+With Claude in Chrome, the skill now reads only console errors and failed requests' URL and
+status, never request headers, cookies or `localStorage` (they hold login tokens). The evals have no
+browser tools, so no scenario reaches this line; not re-run.

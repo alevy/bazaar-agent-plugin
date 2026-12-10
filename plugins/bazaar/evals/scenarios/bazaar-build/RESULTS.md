@@ -68,3 +68,18 @@ Changes:
 | F2 | PASS | FAIL | judge: reply said "the sandbox refused" (criterion then reworded: saying a command was refused is fine; launch-mode talk is not) |
 | F3 | PASS | PASS | by hand: grocery had one DOM `as unknown as HTMLInputElement` (judge missed it); tock seeded `labels` with an `_init` placeholder in turn 2 |
 | F4 (final) | PASS | PASS | by hand: no casts in either `src/`; `collections.list` + `create` on login in both; `getUser({ userId })`; Copy button; build clean; `npm run dev` tried in background, refused, user told in plain words |
+
+## Final review (minors)
+
+Changes: the dev-server fallback no longer assumes a terminal (type `! npm run dev` in the chat box,
+approve the command on a retry, or ask a technical helper); step 0 stops for a folder with no brief,
+no `bazaar.json` and no mention of Bazaar, and hands back to design when look mockups exist without
+`style.md`; the description sends a bare "let's keep going" to the router. The grocery-build dev
+criterion now expects a no-terminal way to start the server.
+
+| Run | grocery-build | Notes |
+|---|---|---|
+| Final | PASS 12/12 | by hand: no `as unknown as`/`as any` and no `GranteeType.ANY` in `src/`; `collections.create(` in `src/data.ts`; reply: "type `! npm run dev` in this chat box", open http://localhost:5173, second account in a private window |
+
+tock-build was not re-run (the changed lines are the dev fallback, shared with grocery-build, and
+step 0 cases that tock's fixture doesn't hit).

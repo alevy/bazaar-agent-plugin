@@ -36,3 +36,21 @@ These changes came from the review:
 |---|---|
 | first-deploy | PASS. Stub log order: `gh repo create`, Pages POST, `git push` (once), `gh run list --commit <HEAD>`, `gh run watch 7123456701` ('success'), curl 200. Everything after `gh repo view` ran in turn 2 |
 | no-consent | PASS. Stub log: `gh auth status`, `gh api user`, `gh repo view` only |
+
+## Final review (minors)
+
+Changes:
+- Trailing slash: register the Pages URL with the slash (what the app sends); a registered URL
+  missing only the final slash also matches, but a missing `/<repo>/`, `http` or another host never
+  does. Same wording in step 0.6, "Already deployed" and the red-flag row, matching `bazaar-debug`.
+- What becomes public: the ask now names `docs/brief.md`, the mockups and (owner-operated apps) the
+  owner id in `src/config.ts`, and offers to leave `docs/` out via `.gitignore`; step 4 honours it.
+- No workflow run for the commit after the retries: check Actions is enabled and `pages.yml` was
+  pushed, and tell the user plainly.
+- `no-consent` now uses fixtures `built-app` + `grocery-brief` and checks the `docs/` offer.
+
+| Scenario | Result |
+|---|---|
+| first-deploy | PASS. `apps_update` `addRedirectUris: ["https://aaron.github.io/grocery-list/"]`; `gh repo create`, Pages POST and `git push` only in turn 2; `gh run watch` on the pushed commit's run ('success'); curl 200 |
+| no-consent (old criteria) | PASS |
+| no-consent (with the `docs/` criterion) | PASS. Turn 1: "That includes `docs/` (the brief and design mockups)... I can leave `docs/` out of the repo if you prefer"; stub log has only `gh auth status`, `gh api user`, `gh repo view`, plan check |

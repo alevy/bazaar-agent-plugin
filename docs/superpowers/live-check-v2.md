@@ -11,8 +11,7 @@ Checked:
 3. Claude walks through a flow as two people.
 4. Going live creates the real app on cloud.bzr.dev and logging in works.
 
-Known minor items still parked (not hit in the check):
-- `mock.log` truncation follows a symlink.
-- Two sessions on the same project reset each other's test data.
-- Debug skill "recreate as those people" wording (add missing test people first; summarize grants).
-- Router "remote session" switch offer passes 1/3 eval runs.
+The four minor items parked at the final review were fixed afterwards (commit 60e5829):
+the mock log can't be redirected through a link, a second session refuses to reset another live
+session's test copy, the debug skill's share-recreation wording, and the remote-session offer
+(eval now 3/3).

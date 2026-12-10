@@ -3,3 +3,4 @@ spike/.token
 *.log
 .superpowers/
 spike/.db/
+plugins/bazaar/evals/results/

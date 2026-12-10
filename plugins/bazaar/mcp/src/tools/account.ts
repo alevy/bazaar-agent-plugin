@@ -2,15 +2,20 @@ import { z } from "zod";
 import { BazaarToolError } from "../errors.js";
 import { safe, text, type ToolModule } from "./format.js";
 
-const PASTE = "Paste your Bazaar token there — never in this chat. Tell me when you're done.";
-const opened = (url: string, lead = "A page is open") => `${lead} in your browser (if it didn't open, visit ${url}). ${PASTE}`;
+const PASTE = "Paste your Bazaar token there — never in this chat.";
+const NEXT = "(Show the user this link, then call bazaar_connect with waitSeconds: 120 to wait for the paste.)";
+const opened = (url: string, lead = "A page is open") =>
+  `${lead} in your browser (if it didn't open, visit ${url}). ${PASTE} ${NEXT}`;
+const stillOpen = (url: string) =>
+  `Still waiting for the token to be pasted at ${url}. The page is still open. ${PASTE} ` +
+  "I'll keep waiting, or tell me when you're done. (Call bazaar_connect with waitSeconds: 120 again to keep waiting.)";
 
 export const register: ToolModule = (server, { auth }) => {
   server.registerTool(
     "bazaar_connect",
     {
       description:
-        "Connects to the user's Bazaar account in two steps. The first call opens a local browser page where the user pastes their Bazaar token (so the token never goes through the chat) and returns right away with the page's URL; show the user that URL. Never ask the user to paste a token into the conversation. When the user says they are done, call bazaar_connect again: it says whether the connection succeeded, is still waiting, or failed (in which case it opens a new page). Call once without waitSeconds to get the link, show the link to the user in your reply, then call again with waitSeconds: 120 so you notice the paste automatically. Use this first, or whenever another Bazaar tool says the connection is missing or expired.",
+        "Connects to the user's Bazaar account through a local browser page where the user pastes their Bazaar token, so the token never goes through the chat. Never ask the user to paste a token into the conversation, and never use one they paste. First call it without waitSeconds: it opens the page and returns the page's URL at once; show that link to the user in your reply. Then call it with waitSeconds: 120 so you notice the paste automatically; it returns as soon as the connection succeeds or fails (a failure opens a new page). If the wait times out, the page is still open: call with waitSeconds: 120 again, or call once more when the user says they are done. Use this first, or whenever another Bazaar tool says the connection is missing or expired.",
       inputSchema: {
         waitSeconds: z
           .number()
@@ -33,11 +38,7 @@ export const register: ToolModule = (server, { auth }) => {
         case "connected":
           return text(`Connected as ${s.me.name || s.me.id}.`);
         case "pending":
-          return text(
-            s.started
-              ? opened(s.url)
-              : `Still waiting for the token to be pasted at ${s.url}. ${PASTE}`,
-          );
+          return text(s.started ? opened(s.url) : stillOpen(s.url));
         case "failed":
           return text(`${s.message} ${opened(s.url, "I opened a new page")}`);
       }

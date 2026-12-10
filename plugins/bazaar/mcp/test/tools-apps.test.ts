@@ -99,9 +99,11 @@ describe("tools", () => {
     expect(first.isError).toBe(false);
     expect(first.text).toContain(pg.url);
     expect(first.text).toMatch(/never in this chat/);
-    expect(first.text).toMatch(/Tell me when you're done/);
+    expect(first.text).toMatch(/Show the user this link, then call bazaar_connect with waitSeconds: 120/);
+    expect(first.text).not.toMatch(/Tell me when you're done/);
     const again = await call("bazaar_connect");
     expect(again.text).toMatch(/still waiting/i);
+    expect(again.text).toMatch(/page is still open/);
     expect(again.text).toContain(pg.url);
     const who = await call("bazaar_whoami");
     expect(who.isError).toBe(false);
@@ -124,6 +126,26 @@ describe("tools", () => {
     const r = await call("bazaar_connect", { waitSeconds: 1 });
     expect(r.isError).toBe(false);
     expect(r.text).toMatch(/^Connected as /);
+  });
+
+  it("a timed-out bazaar_connect wait says the page is still open and how to keep waiting", async () => {
+    const pg = page();
+    const { call } = await setup(pg.startCapture);
+    await call("bazaar_connect");
+    const r = await call("bazaar_connect", { waitSeconds: 1 });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain(pg.url);
+    expect(r.text).toMatch(/page is still open/);
+    expect(r.text).toMatch(/I'll keep waiting/);
+    expect(r.text).toMatch(/waitSeconds: 120 again/);
+  });
+
+  it("bazaar_connect's description makes the waitSeconds flow primary", async () => {
+    const { client } = await setup();
+    const d = (await client.listTools()).tools.find((t) => t.name === "bazaar_connect")!.description!;
+    expect(d).toMatch(/First call it without waitSeconds/);
+    expect(d).toMatch(/Then call it with waitSeconds: 120/);
+    expect(d).not.toMatch(/When the user says they are done, call bazaar_connect again/);
   });
 
   it("bazaar_connect rejects waitSeconds above 120", async () => {

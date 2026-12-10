@@ -4,13 +4,24 @@ This plugin lets Claude build and look after your [Bazaar](https://bzr.dev) apps
 
 ## What it can do
 
-1. **Work out the idea:** Claude asks what the app is for, who uses it and who sees what, and writes a short brief.
-2. **Design it:** Claude shows two or three looks for the main screens and you pick one.
-3. **Build it:** Claude writes the app, registers it with Bazaar and runs it on your computer so you can try it.
-4. **Put it online:** with your yes, Claude publishes it on GitHub Pages and gives you a link to share.
+1. **Work out the idea:** Claude asks what the app is for, who uses it and who sees what. Then it walks through the main things people do in it, step by step (who does what, and what the others then see), and writes a short brief.
+2. **Design it:** for an app with several screens, Claude first draws plain sketches of each screen (grey boxes, real words) that you can click through, and you agree together what goes on each one. Then it shows two or three looks and you pick one. A small app goes straight to the looks.
+3. **Build it:** Claude writes the app and runs it on your computer so you can try it, as yourself and as a few pretend people (see below).
+4. **Put it online:** with your yes, Claude registers the app with Bazaar, publishes it on GitHub Pages and gives you a link to share.
 5. **Look after it:** Claude can look at or change the app's data, give or remove access, and fix things like a login that stopped working.
 
 Just say what you want ("I want to make a little app so my board can RSVP to our retreat"); Claude picks the right step. Nothing public (a GitHub repository, publishing, sharing) happens without asking you first.
+
+## Testing as several people
+
+Most apps are about sharing, so you need to see them as more than one person. When you build on your own computer, Claude starts a **test copy of Bazaar** there, with a few pretend people named after the people in your brief, for example "Dana (host)", "Sam" and "Priya". You are always the first one.
+
+- **Each person has their own address.** You open the app at `http://localhost:5173/`, Dana at `http://dana.localhost:5173/`, Sam at `http://sam.localhost:5173/`. Each address keeps its own login, so you can have everyone logged in side by side, in separate tabs of the same browser. Logging in only asks for the person's email (for example `dana@example.com`); there are no passwords.
+- **Use Chrome or Firefox.** Safari doesn't reliably open the `name.localhost` addresses; there you can use two people at a time, at `http://localhost:5173/` and `http://127.0.0.1:5173/`.
+- **Claude can set the scene.** Ask for a starting point ("Dana's dinner with Sam already invited") and Claude fills in the test data as those people. Claude can also try the steps itself in a browser as different people after a change, and tells you what it checked.
+- **Nothing here is real.** The test copy never touches your real Bazaar account, and you don't need one until the app goes online. The pretend people and their data last until the test copy restarts (at the latest, when your Claude session ends), and they don't come along when the app goes online: there, real people log in with their own Bazaar accounts and join through your invites.
+
+If Claude runs somewhere other than your computer (a cloud session), links like `localhost` can't open in your browser, so it builds against your real Bazaar account instead. To test sharing then, use a second Bazaar account in a private window. When Claude can't tell where it's running, it asks you once.
 
 ## Trying it without installing
 
@@ -44,26 +55,27 @@ Replace `<path-or-repo>` with the folder where you saved this repository, or its
 
 ### What you need
 
-- [Node.js](https://nodejs.org) 20 or newer, and git.
+- [Node.js](https://nodejs.org) 20 or newer, and git. To test as several people on your computer (the test copy), Node.js 24 or newer; with an older one, Claude builds against your real Bazaar account instead.
 - A Bazaar account.
 - To put an app online: a GitHub account and the [GitHub CLI](https://cli.github.com) (`gh`). Claude asks you to sign in to GitHub yourself when it's needed.
 
 ## Connecting your Bazaar account
 
-The first time Claude needs your Bazaar account, it connects for you (you can also just ask it to connect). Claude opens a page in your web browser on your own computer and also gives you the page's address in the chat, in case the browser didn't open (for example over SSH: open the address on the machine running Claude, or forward the port). The address is not a secret; it only shows a form, and it stops working after 5 minutes or once you've used it.
+The first time Claude needs your Bazaar account (when the app goes online, or straight away if you build against your real account), it connects for you (you can also just ask it to connect). Claude opens a page in your web browser on your own computer and also gives you the page's address in the chat, in case the browser didn't open (for example over SSH: open the address on the machine running Claude, or forward the port). The address is not a secret; it only shows a form, and it stops working after 5 minutes or once you've used it.
 
 Follow the instructions on that page and paste your Bazaar token into it. Claude waits a few minutes and notices when you've pasted it; if it has stopped waiting, tell Claude you're done. Claude checks the connection and confirms who you're connected as. Never paste your token into the chat. Claude does not see it, and it is saved only in a private file on your computer (`~/.config/bazaar-mcp/credentials.json`). If the page times out, or Bazaar doesn't accept the token, Claude says so and opens a fresh page. If the connection later expires, ask Claude to connect again.
 
 ## Limitation: cloud sessions
 
-The plugin runs on your own computer and opens a page in your own browser, so it works in the desktop app and the command line. It does not work in cloud sessions (Claude running on a remote machine), because there is no browser there for the connect page.
+The plugin runs on your own computer and opens pages in your own browser, so it works in the desktop app and the command line. It does not work well in cloud sessions (Claude running on a remote machine): there is no browser there for the connect page, and the test copy's `localhost` addresses can't open in your browser.
 
 ## Development
 
 Layout of `plugins/bazaar`:
 
 - `skills/`: the workflow skills. `bazaar` is the entry point and hands off to `bazaar-connect`, `bazaar-scope`, `bazaar-design`, `bazaar-build`, `bazaar-deploy`, `bazaar-console` and `bazaar-debug`.
-- `mcp/`: the MCP server that gives Claude the Bazaar tools.
+- `mcp/`: the MCP server that gives Claude the Bazaar tools. The plugin starts it twice: `bazaar` (your real Bazaar account) and `bazaar-dev` (the test copy on your computer, with its own bundled Bazaar mock).
+- `hooks/`: a session-start hook that tells Claude whether it runs on your own computer (so it can use the test copy).
 - `evals/`: scenario evals for the skills, plus tests for the starter template.
 
 ### MCP server

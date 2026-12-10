@@ -1,7 +1,7 @@
 # Bazaar skills v2: flows-first design and local multi-user testing
 
 Date: 2026-12-10
-Status: reviewed. Waiting for the author's approval.
+Status: approved 2026-12-10
 Builds on: `2026-12-09-bazaar-claude-integration-design.md` (v1 spec) and the shipped `bazaar` plugin 0.2.0 (branch `bazaar-skills`).
 
 ## 1. Why

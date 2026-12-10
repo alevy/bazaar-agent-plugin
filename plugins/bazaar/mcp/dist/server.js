@@ -7262,7 +7262,7 @@ var require_XMLHttpRequest = __commonJS({
   "node_modules/xmlhttprequest-ssl/lib/XMLHttpRequest.js"(exports, module) {
     var fs = __require("fs");
     var Url = __require("url");
-    var spawn2 = __require("child_process").spawn;
+    var spawn3 = __require("child_process").spawn;
     module.exports = XMLHttpRequest3;
     XMLHttpRequest3.XMLHttpRequest = XMLHttpRequest3;
     function XMLHttpRequest3(opts) {
@@ -7558,7 +7558,7 @@ var require_XMLHttpRequest = __commonJS({
           var syncFile = ".node-xmlhttprequest-sync-" + process.pid;
           fs.writeFileSync(syncFile, "", "utf8");
           var execString = "var http = require('http'), https = require('https'), fs = require('fs');var doRequest = http" + (ssl ? "s" : "") + ".request;var options = " + JSON.stringify(options) + ";var responseText = '';var responseData = Buffer.alloc(0);var req = doRequest(options, function(response) {response.on('data', function(chunk) {  var data = Buffer.from(chunk);  responseText += data.toString('utf8');  responseData = Buffer.concat([responseData, data]);});response.on('end', function() {fs.writeFileSync('" + contentFile + "', JSON.stringify({err: null, data: {statusCode: response.statusCode, headers: response.headers, text: responseText, data: responseData.toString('base64')}}), 'utf8');fs.unlinkSync('" + syncFile + "');});response.on('error', function(error) {fs.writeFileSync('" + contentFile + "', 'NODE-XMLHTTPREQUEST-ERROR:' + JSON.stringify(error), 'utf8');fs.unlinkSync('" + syncFile + "');});}).on('error', function(error) {fs.writeFileSync('" + contentFile + "', 'NODE-XMLHTTPREQUEST-ERROR:' + JSON.stringify(error), 'utf8');fs.unlinkSync('" + syncFile + "');});" + (data ? "req.write('" + JSON.stringify(data).slice(1, -1).replace(/'/g, "\\'") + "');" : "") + "req.end();";
-          var syncProc = spawn2(process.argv[0], ["-e", execString]);
+          var syncProc = spawn3(process.argv[0], ["-e", execString]);
           var statusText;
           while (fs.existsSync(syncFile)) {
           }
@@ -11941,10 +11941,10 @@ var require_websocket_server = __commonJS({
             process.nextTick(emitClose, this);
           }
         } else {
-          const server2 = this._server;
+          const server = this._server;
           this._removeListeners();
           this._removeListeners = this._server = null;
-          server2.close(() => {
+          server.close(() => {
             emitClose(this);
           });
         }
@@ -12129,17 +12129,17 @@ var require_websocket_server = __commonJS({
       }
     };
     module.exports = WebSocketServer2;
-    function addListeners(server2, map2) {
-      for (const event of Object.keys(map2)) server2.on(event, map2[event]);
+    function addListeners(server, map2) {
+      for (const event of Object.keys(map2)) server.on(event, map2[event]);
       return function removeListeners() {
         for (const event of Object.keys(map2)) {
-          server2.removeListener(event, map2[event]);
+          server.removeListener(event, map2[event]);
         }
       };
     }
-    function emitClose(server2) {
-      server2._state = CLOSED;
-      server2.emit("close");
+    function emitClose(server) {
+      server._state = CLOSED;
+      server.emit("close");
     }
     function socketOnError() {
       this.destroy();
@@ -12158,11 +12158,11 @@ var require_websocket_server = __commonJS({
 ` + Object.keys(headers).map((h) => `${h}: ${headers[h]}`).join("\r\n") + "\r\n\r\n" + message
       );
     }
-    function abortHandshakeOrEmitwsClientError(server2, req, socket, code, message, headers) {
-      if (server2.listenerCount("wsClientError")) {
+    function abortHandshakeOrEmitwsClientError(server, req, socket, code, message, headers) {
+      if (server.listenerCount("wsClientError")) {
         const err = new Error(message);
         Error.captureStackTrace(err, abortHandshakeOrEmitwsClientError);
-        server2.emit("wsClientError", err, socket, req);
+        server.emit("wsClientError", err, socket, req);
       } else {
         abortHandshake(socket, code, message, headers);
       }
@@ -33531,7 +33531,7 @@ function config2() {
   const baseUrl = (process.env.BAZAAR_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
   const xdg = process.env.XDG_CONFIG_HOME;
   const root = xdg ? xdg : join(homedir(), ".config");
-  return { baseUrl, configDir: join(root, "bazaar-mcp") };
+  return { baseUrl, configDir: join(root, process.env.BAZAAR_DEV === "1" ? "bazaar-mcp-dev" : "bazaar-mcp") };
 }
 
 // src/errors.ts
@@ -33726,7 +33726,7 @@ function startTokenCapture(opts = {}) {
   });
   let finished = false;
   let timer;
-  const server2 = createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     const pathname = (req.url ?? "").split("?")[0];
     if (finished || pathname !== path) return notFound(res);
     if (req.method === "GET") return send(res, 200, formPage(baseUrl));
@@ -33745,8 +33745,8 @@ function startTokenCapture(opts = {}) {
     if (timer) clearTimeout(timer);
   }
   function shutdown() {
-    server2.close();
-    server2.closeAllConnections();
+    server.close();
+    server.closeAllConnections();
   }
   function fail(e) {
     if (finished) return;
@@ -33755,12 +33755,12 @@ function startTokenCapture(opts = {}) {
     rejectToken(e);
   }
   return new Promise((resolve2, reject) => {
-    server2.once("error", (e) => {
+    server.once("error", (e) => {
       fail(new BazaarToolError("unknown", `Could not start connect page (${e.code ?? "error"})`));
       reject(new BazaarToolError("local", `Couldn't start the local connect page (${e.code ?? "error"}).`));
     });
-    server2.listen(0, "127.0.0.1", () => {
-      const { port } = server2.address();
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
       const url3 = `http://127.0.0.1:${port}${path}`;
       timer = setTimeout(() => fail(new BazaarToolError("connect_timeout")), timeoutMs);
       timer.unref();
@@ -34139,6 +34139,575 @@ var PastedTokenProvider = class {
     await clearCredentials();
   }
 };
+
+// src/dev/dev-provider.ts
+import { basename, join as join4 } from "node:path";
+
+// src/dev/mock-process.ts
+import { spawn as spawn2 } from "node:child_process";
+import { closeSync, createWriteStream, existsSync, mkdirSync, openSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createServer as createServer2 } from "node:net";
+import { dirname, join as join3 } from "node:path";
+import { fileURLToPath } from "node:url";
+var READY_TIMEOUT_MS = 3e4;
+var STOP_GRACE_MS = 3e3;
+var START_ATTEMPTS = 3;
+var MIN_NODE_MAJOR = 24;
+var READY_LINE = "Running mock Bazaar server at";
+function mockEntry() {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const launcher = join3(here, "mock-launcher.mjs");
+  if (!existsSync(launcher)) throw new BazaarToolError("local", `the mock launcher is missing (${launcher})`);
+  for (const p of [join3(here, "mock.js"), join3(here, "..", "..", "dist", "mock.js")]) {
+    if (existsSync(p)) return { command: process.execPath, args: [launcher, p] };
+  }
+  const require2 = createRequire(import.meta.url);
+  const pkgPath = require2.resolve("@bzr/bazaar-mock/package.json");
+  const pkg = require2(pkgPath);
+  const rel = typeof pkg.bin === "string" ? pkg.bin : pkg.bin.bzr;
+  return { command: process.execPath, args: [launcher, join3(dirname(pkgPath), rel)] };
+}
+async function portFree(port) {
+  const tryListen = (host) => new Promise((resolve2) => {
+    const s = createServer2();
+    s.once("error", () => resolve2(false));
+    const done = () => s.close(() => resolve2(true));
+    if (host) s.listen(port, host, done);
+    else s.listen(port, done);
+  });
+  return await tryListen() && await tryListen("127.0.0.1");
+}
+function anyFreePort() {
+  return new Promise((resolve2, reject) => {
+    const s = createServer2();
+    s.once("error", reject);
+    s.listen(0, () => {
+      const port = s.address().port;
+      s.close(() => resolve2(port));
+    });
+  });
+}
+async function pickPort(preferred) {
+  if (preferred !== void 0 && await portFree(preferred)) return preferred;
+  for (let i = 0; i < 5; i++) {
+    const p = await anyFreePort();
+    if (await portFree(p)) return p;
+  }
+  return anyFreePort();
+}
+var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+var live = /* @__PURE__ */ new Set();
+var hooksInstalled = false;
+function killAll() {
+  for (const c of live) c.kill("SIGKILL");
+}
+function installHooks() {
+  if (hooksInstalled) return;
+  hooksInstalled = true;
+  process.on("exit", killAll);
+  const codes = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
+  for (const [sig, n] of Object.entries(codes)) {
+    const onSignal = () => {
+      killAll();
+      if (process.listenerCount(sig) === 1) process.exit(128 + n);
+    };
+    process.on(sig, onSignal);
+  }
+}
+function checkNode() {
+  const major = Number(process.versions.node.split(".")[0]);
+  if (major < MIN_NODE_MAJOR) {
+    throw new BazaarToolError(
+      "local",
+      `Local testing needs Node.js ${MIN_NODE_MAJOR} or newer; you have ${process.versions.node}.`
+    );
+  }
+}
+var MockProcess = class _MockProcess {
+  url;
+  exitCode = void 0;
+  exitCbs = [];
+  child;
+  port;
+  cwd;
+  appId;
+  constructor(child, port, cwd, appId4) {
+    this.child = child;
+    this.port = port;
+    this.cwd = cwd;
+    this.appId = appId4;
+    this.url = `http://127.0.0.1:${port}`;
+    live.add(child);
+    child.once("error", () => {
+      if (child.pid === void 0 && this.exitCode === void 0) child.emit("exit", null, null);
+    });
+    child.once("exit", (code) => {
+      this.exitCode = code;
+      live.delete(child);
+      for (const cb of this.exitCbs) cb(code);
+    });
+  }
+  get pid() {
+    return this.child.pid ?? -1;
+  }
+  static async start(o) {
+    checkNode();
+    installHooks();
+    mkdirSync(o.cwd, { recursive: true });
+    let lastError;
+    let preferred = o.preferredPort;
+    for (let attempt = 0; attempt < START_ATTEMPTS; attempt++) {
+      const port = await pickPort(preferred);
+      preferred = void 0;
+      await o.onPortPicked?.(port);
+      try {
+        return await _MockProcess.startOn(o, port);
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw lastError;
+  }
+  static async startOn(o, port) {
+    const { command, args } = mockEntry();
+    const argv = [...args, "-i", o.appId, "-u", o.appUrl, "-o", o.ownerEmail, "-p", String(port)];
+    for (const r of o.redirectUris) argv.push("-r", r);
+    const logPath = join3(o.cwd, "mock.log");
+    const errFd = openSync(logPath, "a");
+    let child;
+    try {
+      child = spawn2(command, argv, {
+        cwd: o.cwd,
+        // stdin: a pipe we never write to; the launcher exits when it closes (we died).
+        // stdout: watched for the "listening" line, and copied to mock.log.
+        stdio: ["pipe", "pipe", errFd],
+        // JSON logs (pretty logging needs a transport the bundle lacks); keep the log small.
+        env: { ...process.env, NODE_ENV: "production", LOG_FORMAT: "json", LOG_LEVEL: "warn" }
+      });
+    } finally {
+      closeSync(errFd);
+    }
+    const m = new _MockProcess(child, port, o.cwd, o.appId);
+    const log = createWriteStream(logPath, { flags: "a" });
+    let out = "";
+    let listening = false;
+    child.stdout.on("data", (chunk) => {
+      log.write(chunk);
+      if (!listening) {
+        out += chunk.toString("utf8");
+        listening = out.includes(READY_LINE);
+      }
+    });
+    child.stdout.once("close", () => log.end());
+    const fail = async (why) => {
+      await m.stop();
+      return new Error(`the local Bazaar mock ${why}; see ${logPath}`);
+    };
+    const deadline = Date.now() + READY_TIMEOUT_MS;
+    while (!listening) {
+      if (m.exitCode !== void 0) throw await fail(`exited during startup (code ${m.exitCode})`);
+      if (Date.now() > deadline) throw await fail("did not start in time");
+      await sleep(50);
+    }
+    for (; ; ) {
+      if (m.exitCode !== void 0) throw await fail(`exited during startup (code ${m.exitCode})`);
+      try {
+        const res = await fetch(`${m.url}/api/v1/apps`, { signal: AbortSignal.timeout(1e3) });
+        if (res.status === 401) return m;
+        throw await fail(`answered unexpectedly (HTTP ${res.status})`);
+      } catch (e) {
+        if (e instanceof Error && e.message.startsWith("the local Bazaar mock")) throw e;
+        if (Date.now() > deadline) throw await fail("did not answer in time");
+        await sleep(100);
+      }
+    }
+  }
+  /** Replace the mock app's redirect URIs. The mock's PUT replaces name/url too, so send them back unchanged. */
+  async updateRedirectUris(uris2, ownerToken) {
+    const path = `${this.url}/api/v1/apps/${encodeURIComponent(this.appId)}`;
+    const headers = { authorization: `Bearer ${ownerToken}`, accept: "application/json" };
+    const cur = await fetch(path, { headers });
+    if (!cur.ok) throw new Error(`could not read the test app (HTTP ${cur.status})`);
+    const app = await cur.json();
+    const res = await fetch(path, {
+      method: "PUT",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ name: app.name, url: app.url, redirectUris: uris2, feePercent: app.feePercent })
+    });
+    if (!res.ok) throw new Error(`could not update the test app's addresses (HTTP ${res.status})`);
+  }
+  onExit(cb) {
+    this.exitCbs.push(cb);
+  }
+  async stop() {
+    if (this.exitCode !== void 0) return;
+    const exited = new Promise((r) => this.child.once("exit", () => r()));
+    this.child.kill("SIGTERM");
+    await Promise.race([exited, sleep(STOP_GRACE_MS)]);
+    if (this.exitCode === void 0) {
+      this.child.kill("SIGKILL");
+      await exited;
+    }
+  }
+};
+
+// src/dev/people.ts
+var YOU = "you";
+var EMAIL_DOMAIN = "example.com";
+var DEFAULT_NAMES = ["Dana", "Sam", "Priya", "Lee", "Maya", "Omar"];
+function slug(name) {
+  return name.replace(/\([^)]*\)/g, "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+var isYou = (name) => slug(name) === YOU;
+function requireSlug(name) {
+  const s = slug(name);
+  if (!s) throw new BazaarToolError("local", `"${name}" needs at least one letter or digit (a-z, 0-9) to make an address`);
+  return s;
+}
+function emailFor(name) {
+  return `${requireSlug(name)}@${EMAIL_DOMAIN}`;
+}
+function addressesFor(people, devPort) {
+  const out = {};
+  for (const p of people) {
+    out[p] = isYou(p) ? [`http://localhost:${devPort}/`, `http://127.0.0.1:${devPort}/`] : [`http://${requireSlug(p)}.localhost:${devPort}/`];
+  }
+  return out;
+}
+function handleFor(name, attempt = 0) {
+  const s = requireSlug(name).slice(0, 10);
+  const base = s.length < 4 ? `${s}_test` : s;
+  return attempt === 0 ? base : `${base.slice(0, 10)}_${attempt}`;
+}
+var cleanRole = (r) => r.replace(/\([^)]*\)/g, "").replace(/[*_`]/g, "").trim().toLowerCase();
+function rolesFromBrief(brief) {
+  const lines = brief.split(/\r?\n/);
+  const start = lines.findIndex((l) => /^##\s+Who uses it\s*$/i.test(l.trim()));
+  if (start < 0) return [];
+  const roles = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^##\s/.test(line.trim())) break;
+    if (!line.trim().startsWith("|")) continue;
+    const cells = line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    const who = cells[0] ?? "";
+    if (!who || /^-+:?$|^:?-+/.test(who) || /^who$/i.test(who) || who.startsWith("<")) continue;
+    if (/\bowner\b/i.test(who)) continue;
+    const login = (cells[cells.length - 1] ?? "").toLowerCase();
+    if (cells.length >= 3 && login.startsWith("no")) continue;
+    const role = cleanRole(who);
+    if (role && !roles.includes(role)) roles.push(role);
+  }
+  return roles;
+}
+function defaultPeople(brief) {
+  const roles = brief ? rolesFromBrief(brief).filter((r) => r.split(/\s+/).length <= 3) : [];
+  return [
+    YOU,
+    ...DEFAULT_NAMES.slice(0, 2).map((n, i) => roles.length ? `${n} (${roles[i % roles.length]})` : n)
+  ];
+}
+
+// src/dev/dev-provider.ts
+var DEFAULT_MOCK_PORT = 3377;
+var RESET_MESSAGE = "The test copy restarted or stopped \u2014 test data and logins were reset. Run dev_start again.";
+var NOT_STARTED_MESSAGE = "The test copy isn't running yet. Run dev_start first.";
+function isLoopbackUrl(url3) {
+  let host;
+  try {
+    host = new URL(url3).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return host === "localhost" || host.endsWith(".localhost") || /^127(\.\d{1,3}){3}$/.test(host) || host === "[::1]" || host === "::1";
+}
+function mockAppId(projectDir) {
+  const name = basename(projectDir).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+  return `local-${name || "app"}`;
+}
+var DevDashboardClient = class extends DashboardClient {
+  constructor(baseUrl, token, appId4, liveApp, person) {
+    super(baseUrl, token);
+    this.appId = appId4;
+    this.liveApp = liveApp;
+    this.person = person;
+  }
+  async me() {
+    return { ...await super.me(), name: this.person.name };
+  }
+  async listApps() {
+    return [await this.liveApp()];
+  }
+  async getApp(id) {
+    if (id !== this.appId) throw new BazaarToolError("not_found", `the test copy only has the app ${this.appId}`);
+    return this.liveApp();
+  }
+};
+var DevMockProvider = class {
+  projectDir;
+  mock;
+  devPort = 0;
+  appId = "";
+  people = [];
+  acting = YOU;
+  sessions = /* @__PURE__ */ new Map();
+  /** The mock went away (crash or dev_stop) since it was last started. */
+  reset = false;
+  /** Serializes start/addPeople/stop. */
+  queue = Promise.resolve();
+  constructor(o) {
+    this.projectDir = o.projectDir;
+  }
+  serial(fn) {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => void 0);
+    return run;
+  }
+  get running() {
+    return this.mock !== void 0;
+  }
+  /** True if an earlier test copy went away in this session (its data and logins are gone). */
+  get wasReset() {
+    return this.reset;
+  }
+  /** The app's dev server port the addresses use (0 when not running). */
+  get port() {
+    return this.mock ? this.devPort : 0;
+  }
+  requireMock() {
+    if (this.mock) return this.mock;
+    throw new BazaarToolError("local", this.reset ? RESET_MESSAGE : NOT_STARTED_MESSAGE);
+  }
+  state() {
+    const mock = this.requireMock();
+    return {
+      mockUrl: mock.url,
+      appId: this.appId,
+      people: this.people.map(({ name, id, email: email3, addresses }) => ({ name, id, email: email3, addresses }))
+    };
+  }
+  /** The test app as the mock has it now, read with the owner's login. */
+  async liveApp() {
+    const mock = this.requireMock();
+    return new DashboardClient(mock.url, this.people[0].token).getApp(this.appId);
+  }
+  /** Register these addresses on the test app, keeping every redirect URI it already has. */
+  async registerAddresses(mock, addresses) {
+    const current = (await this.liveApp()).redirectUris;
+    const merged = [...current, ...addresses.filter((a) => !current.includes(a))];
+    if (merged.length === current.length) return;
+    await mock.updateRedirectUris(merged, this.people[0].token);
+  }
+  /**
+   * Start the mock with these people ("you" is always first). If it's already up, people are left
+   * as they are (add them with addPeople); a different devPort re-registers everyone's addresses
+   * for that port.
+   */
+  start(people, devPort) {
+    return this.serial(async () => {
+      if (this.mock) {
+        if (devPort !== this.devPort) await this.changePort(this.mock, devPort);
+        return this.state();
+      }
+      const configured = process.env.BAZAAR_URL;
+      if (configured && !isLoopbackUrl(configured)) {
+        throw new BazaarToolError(
+          "local",
+          "The test copy only runs on this computer, but BAZAAR_URL points somewhere else, so it won't start."
+        );
+      }
+      const names = withYou(people);
+      const addresses = addressesFor(names, devPort);
+      const appId4 = mockAppId(this.projectDir);
+      const mock = await MockProcess.start({
+        appId: appId4,
+        appUrl: `http://localhost:${devPort}/`,
+        redirectUris: names.flatMap((n) => addresses[n]),
+        ownerEmail: emailFor(YOU),
+        preferredPort: DEFAULT_MOCK_PORT,
+        cwd: join4(this.projectDir, ".bazaar-dev", "mock")
+      });
+      let exited = false;
+      mock.onExit(() => {
+        exited = true;
+        if (this.mock !== mock) return;
+        this.clear();
+        this.reset = true;
+      });
+      if (!isLoopbackUrl(mock.url)) {
+        await mock.stop();
+        throw new BazaarToolError("local", "The test copy must run on this computer only.");
+      }
+      try {
+        const loggedIn = [];
+        for (const n of names) loggedIn.push(await this.login(mock.url, n, addresses[n]));
+        if (exited) throw new BazaarToolError("local", "The test copy stopped while starting. Run dev_start again.");
+        this.mock = mock;
+        this.appId = appId4;
+        this.people = loggedIn;
+        this.devPort = devPort;
+        this.acting = YOU;
+        this.sessions.clear();
+        return this.state();
+      } catch (e) {
+        await mock.stop();
+        throw e;
+      }
+    });
+  }
+  /** Point everyone's addresses at a new dev server port; old redirect URIs stay registered. */
+  async changePort(mock, devPort) {
+    const addresses = addressesFor(
+      this.people.map((p) => p.name),
+      devPort
+    );
+    await this.registerAddresses(mock, this.people.flatMap((p) => addresses[p.name]));
+    if (this.mock !== mock) throw new BazaarToolError("local", RESET_MESSAGE);
+    for (const p of this.people) p.addresses = addresses[p.name];
+    this.devPort = devPort;
+    this.sessions.clear();
+  }
+  /** Add test people to the running mock: logs them in and registers their addresses. No restart. */
+  addPeople(names) {
+    return this.serial(async () => {
+      const mock = this.requireMock();
+      const fresh = [];
+      for (const n of names) {
+        const s = requireSlug(n);
+        if (this.people.some((p) => slug(p.name) === s) || fresh.some((f) => slug(f) === s)) continue;
+        fresh.push(n.trim());
+      }
+      if (!fresh.length) return this.state();
+      const addresses = addressesFor(fresh, this.devPort);
+      const added = [];
+      for (const n of fresh) added.push(await this.login(mock.url, n, addresses[n]));
+      await this.registerAddresses(mock, added.flatMap((p) => p.addresses));
+      if (this.mock !== mock) throw new BazaarToolError("local", RESET_MESSAGE);
+      this.people = [...this.people, ...added];
+      return this.state();
+    });
+  }
+  /** The names among these that aren't test people yet. */
+  unknown(names) {
+    return names.filter((n) => !this.find(n));
+  }
+  /** Later data, sharing and group calls act as this person. */
+  actAs(person) {
+    this.requireMock();
+    const p = this.find(person);
+    if (!p) {
+      throw new BazaarToolError(
+        "local",
+        `there's no test person called "${person}"; the test people are ${this.people.map((x) => x.name).join(", ")}`
+      );
+    }
+    this.acting = p.name;
+  }
+  current() {
+    return this.acting;
+  }
+  /** Stop the mock. Its data is gone. */
+  stop() {
+    return this.serial(async () => {
+      const mock = this.mock;
+      if (!mock) return;
+      this.clear();
+      this.reset = true;
+      await mock.stop();
+    });
+  }
+  clear() {
+    this.mock = void 0;
+    this.appId = "";
+    this.people = [];
+    this.sessions.clear();
+    this.acting = YOU;
+  }
+  /** By full name ("Dana (host)"), else by slug ("dana"); nothing for a name without letters. */
+  find(name) {
+    const full = name.trim().toLowerCase();
+    const byName = this.people.find((p) => p.name.toLowerCase() === full);
+    if (byName) return byName;
+    const s = slug(name);
+    return s ? this.people.find((p) => slug(p.name) === s) : void 0;
+  }
+  person() {
+    this.requireMock();
+    return this.find(this.acting) ?? this.people[0];
+  }
+  /** Log a test person in on the mock (creating them on first use). */
+  async login(url3, name, addresses) {
+    const email3 = emailFor(name);
+    const display = isYou(name) ? YOU : name.replace(/\([^)]*\)/g, "").trim() || name;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const res = await fetch(`${url3}/api/v1/auth/dev-login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: email3, handle: handleFor(name, attempt), name: display })
+      });
+      if (res.status === 400 && attempt < 4) continue;
+      if (!res.ok) throw new BazaarToolError("unknown", `couldn't log ${name} in to the test copy (HTTP ${res.status})`);
+      const { token, user } = await res.json();
+      return { name: isYou(name) ? YOU : name.trim(), id: user.id, email: email3, token, addresses };
+    }
+    throw new BazaarToolError("unknown", `couldn't log ${name} in to the test copy`);
+  }
+  // ---- AuthProvider: everything acts as the current test person ----
+  async dashboard() {
+    const p = this.person();
+    return new DevDashboardClient(this.mock.url, p.token, this.appId, () => this.liveApp(), p);
+  }
+  async appSession(appId4) {
+    const p = this.person();
+    if (appId4 !== this.appId) {
+      throw new BazaarToolError("not_found", `the test copy only has the app ${this.appId}`);
+    }
+    const cached2 = this.sessions.get(p.name);
+    if (cached2) return cached2;
+    const mock = this.mock;
+    const s = await new DashboardClient(mock.url, p.token).authorizeApp(appId4, p.addresses[0]);
+    if (this.mock !== mock) throw new BazaarToolError("local", RESET_MESSAGE);
+    const session = { token: s.token, dataUri: s.dataUri };
+    this.sessions.set(p.name, session);
+    return session;
+  }
+  async invalidateAppSession(_appId) {
+    this.sessions.delete(this.acting);
+  }
+  async startConnect() {
+    return { status: "connected", me: await (await this.dashboard()).me() };
+  }
+  waitForConnect(_ms) {
+    return this.startConnect();
+  }
+  pendingConnectUrl() {
+    return void 0;
+  }
+  /** Nothing to forget: test logins live only as long as the mock. */
+  async disconnect() {
+  }
+};
+function withYou(people) {
+  const out = [YOU];
+  const seen = /* @__PURE__ */ new Set([YOU]);
+  for (const p of people) {
+    const s = requireSlug(p);
+    if (seen.has(s)) continue;
+    seen.add(s);
+    out.push(p.trim());
+  }
+  return out;
+}
+function stopOnStdinClose(provider, stdin = process.stdin, then = () => process.exit(0)) {
+  let done = false;
+  const onClose = () => {
+    if (done) return;
+    done = true;
+    void provider.stop().finally(then);
+  };
+  stdin.once("end", onClose);
+  stdin.once("close", onClose);
+}
 
 // node_modules/zod/v3/helpers/util.js
 var util;
@@ -45914,8 +46483,8 @@ var NEXT = "Next: the user can't see this tool result, so first send them a mess
 var opened = (url3, lead = "A page is open") => `${lead} in your browser (if it didn't open, visit ${url3}). ${PASTE} ${NEXT}`;
 var LAST_WAIT_SECONDS = 120;
 var stillOpen = (url3, waitedSeconds) => waitedSeconds >= LAST_WAIT_SECONDS ? `Still waiting for the token to be pasted at ${url3}. ${PASTE} Stop waiting now: tell the user, with the full link written out, that the page stays open until it times out (about 5 minutes after it opened), and ask them to tell you when they're done; then call bazaar_connect once more, without waitSeconds, to check.` : `Still waiting for the token to be pasted at ${url3}. The page is still open. ${PASTE} I'll keep waiting, or tell me when you're done. (If you haven't yet sent the user a message with this link, do that now; then call bazaar_connect with waitSeconds: 120 to keep waiting.)`;
-var register = (server2, { auth }) => {
-  server2.registerTool(
+var register = (server, { auth }) => {
+  server.registerTool(
     "bazaar_connect",
     {
       description: "Connects to the user's Bazaar account through a local browser page where the user pastes their Bazaar token, so the token never goes through the chat. Never ask the user to paste a token into the conversation, and never use one they paste. First call it without waitSeconds: it opens the page and returns the page's URL at once; show that link to the user in your reply. Then call it with waitSeconds (a short first wait such as 30, then 120) so you notice the paste automatically; it returns as soon as the connection succeeds or fails (a failure opens a new page). Wait at most twice: if the 120-second wait also times out, stop waiting, tell the user the page stays open until it times out, and call once more (without waitSeconds) when they say they are done. Use this first, or whenever another Bazaar tool says the connection is missing or expired.",
@@ -45941,7 +46510,7 @@ var register = (server2, { auth }) => {
       }
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "bazaar_whoami",
     {
       description: "Shows the connected Bazaar user's name, id and organizations. Use it to check who is connected or to find an organization id.",
@@ -45970,9 +46539,9 @@ Organizations: ${orgs}`);
 // src/tools/apps.ts
 var view = (a) => ({ id: a.id, name: a.name, url: a.url, redirectUris: a.redirectUris, owner: { id: a.ownerId, type: a.ownerType } });
 var uris = (a) => a.redirectUris.length ? a.redirectUris.join(", ") : "(none)";
-var register2 = (server2, ctx) => {
+var register2 = (server, ctx) => {
   const { auth } = ctx;
-  server2.registerTool(
+  server.registerTool(
     "apps_list",
     {
       description: "Lists the Bazaar apps the user owns or administers, with their ids, URLs and redirect URIs. Use it to find an app id.",
@@ -45981,7 +46550,7 @@ var register2 = (server2, ctx) => {
     },
     safe(async () => json2((await (await auth.dashboard()).listApps()).map(view)))
   );
-  server2.registerTool(
+  server.registerTool(
     "apps_get",
     {
       description: "Shows one of the user's Bazaar apps: its name, URL and redirect URIs.",
@@ -45990,7 +46559,7 @@ var register2 = (server2, ctx) => {
     },
     safe(async ({ appId: appId4 }) => json2(view(await ownedApp(ctx, appId4))))
   );
-  server2.registerTool(
+  server.registerTool(
     "apps_create",
     {
       description: "Creates a new Bazaar app. If redirectUris is omitted it is set to the app's URL; the result states the redirect URIs that were registered.",
@@ -46008,7 +46577,7 @@ var register2 = (server2, ctx) => {
 ${JSON.stringify(view(app), null, 2)}`);
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "apps_update",
     {
       description: "Changes a Bazaar app's name or URL, or adds or removes redirect URIs. Redirect URIs are only changed when you pass addRedirectUris or removeRedirectUris, and the result lists the final set. Removing a redirect URI can break sign-in for the app, so confirm removals with the user.",
@@ -46038,7 +46607,7 @@ ${JSON.stringify(view(app), null, 2)}`);
 ${JSON.stringify(view(app), null, 2)}`);
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "apps_delete",
     {
       description: "Permanently deletes a Bazaar app. Without confirm: true it only describes what would be deleted; ask the user before passing confirm: true.",
@@ -46059,7 +46628,7 @@ ${JSON.stringify(view(app), null, 2)}`);
 // src/tools/data.ts
 import { access, mkdir as mkdir2, writeFile as writeFile2 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname as dirname2, isAbsolute, relative, resolve, sep } from "node:path";
 var PAGE = 500;
 var appId = external_exports.string().describe("The app id from apps_list");
 var ownerId = external_exports.string().optional().describe("Act in this owner's (organization's) data instead of your own");
@@ -46094,8 +46663,8 @@ function toCsv(docs) {
   return rows.join("\r\n") + "\r\n";
 }
 var page = (d, c, f, offset, count, o, orderBy) => d.getAll(c, { filter: f, startOffset: offset, endOffset: offset + count, orderBy, ownerId: o });
-var register3 = (server2, ctx) => {
-  server2.registerTool(
+var register3 = (server, ctx) => {
+  server.registerTool(
     "collections_list",
     {
       description: "Lists the names of the collections in a Bazaar app's data.",
@@ -46104,7 +46673,7 @@ var register3 = (server2, ctx) => {
     },
     safe(async (a) => json2(await withData(ctx, a.appId, (d) => d.collectionsList(a.ownerId))))
   );
-  server2.registerTool(
+  server.registerTool(
     "collection_query",
     {
       description: "Reads documents from a collection, optionally filtered and ordered. Results are capped (default 50, max 500 per call); `truncated` is true when more documents exist, so page with offset. Use collection_export for whole collections.",
@@ -46125,7 +46694,7 @@ var register3 = (server2, ctx) => {
       return json2({ docs: shown, returned: shown.length, truncated: docs.length > a.limit });
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "collection_get",
     {
       description: "Reads one document by id.",
@@ -46137,7 +46706,7 @@ var register3 = (server2, ctx) => {
       return doc ? json2(doc) : text(`No document with id "${a.id}" in \`${a.collection}\`.`);
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "collection_insert_many",
     {
       description: "Inserts documents (1-1000) into a collection, in order, and keeps going when one fails. Creates the collection first if it does not exist. Returns which ids were inserted and which documents failed and why.",
@@ -46187,7 +46756,7 @@ var register3 = (server2, ctx) => {
       );
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "collection_update",
     {
       description: "Updates one document by id. The patch is merged into the document: nested objects merge key by key, and arrays are replaced wholesale.",
@@ -46199,7 +46768,7 @@ var register3 = (server2, ctx) => {
       return text(`Updated document "${a.id}" in \`${a.collection}\`.`);
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "collection_delete",
     {
       description: "Deletes documents from a collection, either the listed `ids` or all documents matching `filter` (exactly one of the two). Without confirm: true it only reports how many documents match and changes nothing; ask the user before passing confirm: true.",
@@ -46241,7 +46810,7 @@ var register3 = (server2, ctx) => {
       return text(out);
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "collection_export",
     {
       description: "Writes all documents of a collection (optionally filtered) to a local file as JSON or CSV, and returns only the count and path, never the data. CSV columns are the union of top-level keys, with nested values JSON-encoded. Refuses to replace an existing file unless overwrite: true (ask the user first), and refuses paths inside the Bazaar MCP config directory.",
@@ -46269,7 +46838,7 @@ var register3 = (server2, ctx) => {
         }
       });
       try {
-        await mkdir2(dirname(target), { recursive: true });
+        await mkdir2(dirname2(target), { recursive: true });
         await writeFile2(target, a.format === "json" ? JSON.stringify(docs, null, 2) : toCsv(docs), { encoding: "utf8", flag: a.overwrite ? "w" : "wx" });
       } catch (e) {
         throw writeError(target, e);
@@ -46279,12 +46848,172 @@ var register3 = (server2, ctx) => {
   );
 };
 
+// src/tools/dev.ts
+import { readFile as readFile2, writeFile as writeFile3 } from "node:fs/promises";
+import { join as join5 } from "node:path";
+var DEFAULT_DEV_PORT = 5173;
+var ENV_FILE = ".env.development.local";
+var GITIGNORED = [".bazaar-dev/", ENV_FILE];
+var NODE_TOO_OLD = /needs Node\.js \d+ or newer/;
+async function readText(path) {
+  try {
+    return await readFile2(path, "utf8");
+  } catch (e) {
+    if (e.code === "ENOENT") return void 0;
+    throw e;
+  }
+}
+async function projectDevPort(projectDir) {
+  const raw = await readText(join5(projectDir, "bazaar.json"));
+  if (raw === void 0) return DEFAULT_DEV_PORT;
+  try {
+    const p = JSON.parse(raw).devPort;
+    return typeof p === "number" && Number.isInteger(p) && p > 0 && p < 65536 ? p : DEFAULT_DEV_PORT;
+  } catch {
+    return DEFAULT_DEV_PORT;
+  }
+}
+async function writeIfChanged(path, content) {
+  if (await readText(path) !== content) await writeFile3(path, content);
+}
+function setEnv(current, values) {
+  const eol = current?.includes("\r\n") ? "\r\n" : "\n";
+  const lines = current ? current.replace(/\r?\n$/, "").split(/\r?\n/) : [];
+  const left = new Map(Object.entries(values));
+  const done = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const l of lines) {
+    const m = /^\s*(export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(l);
+    const key = m?.[2];
+    if (key && Object.hasOwn(values, key)) {
+      if (done.has(key)) continue;
+      done.add(key);
+      left.delete(key);
+      out.push(`${m[1] ?? ""}${key}=${values[key]}`);
+      continue;
+    }
+    out.push(l);
+  }
+  for (const [k, v] of left) out.push(`${k}=${v}`);
+  return out.join(eol) + eol;
+}
+var ignoreKey = (l) => l.trim().replace(/^\//, "").replace(/\/$/, "");
+function addIgnores(current, entries) {
+  const text2 = current ?? "";
+  const have = new Set(text2.split(/\r?\n/).map(ignoreKey));
+  const missing = entries.filter((e) => !have.has(ignoreKey(e)));
+  if (!missing.length) return text2;
+  const eol = text2.includes("\r\n") ? "\r\n" : "\n";
+  return (text2 && !text2.endsWith("\n") ? text2 + eol : text2) + missing.join(eol) + eol;
+}
+async function wireProject(projectDir, s) {
+  const envPath = join5(projectDir, ENV_FILE);
+  const you = s.people.find((p) => p.name === YOU);
+  await writeIfChanged(
+    envPath,
+    setEnv(await readText(envPath), { VITE_BAZAAR_URI: s.mockUrl, VITE_BAZAAR_APP_ID: s.appId, VITE_OWNER_ID: you.id })
+  );
+  const ignorePath = join5(projectDir, ".gitignore");
+  await writeIfChanged(ignorePath, addIgnores(await readText(ignorePath), GITIGNORED));
+}
+function describePeople(s, acting) {
+  const rows = s.people.map((p) => {
+    const who = p.name === YOU ? "you (the app's owner)" : p.name;
+    return `- ${who}: ${p.email}, user id ${p.id}, opens the app at ${p.addresses.join(" or ")}`;
+  });
+  return `Test people:
+${rows.join("\n")}
+Acting as: ${acting}.`;
+}
+function register4(server, ctx) {
+  const { dev } = ctx;
+  server.registerTool(
+    "dev_start",
+    {
+      description: `Starts the test copy (a local Bazaar mock on this computer) for this project, with test people to log in as. The user is always the first person ("you", the test app's owner). Writes .env.development.local so the app's dev server uses the test copy. If it's already running, returns the current people unchanged. Test data lasts until the test copy stops or restarts.`,
+      inputSchema: {
+        people: external_exports.array(external_exports.string().min(1)).optional().describe(`Test people besides "you", e.g. ["Dana (host)", "Sam"]. Default: two people named after the brief's roles`),
+        devPort: external_exports.number().int().min(1).max(65535).optional().describe("The app's dev server port. Default: bazaar.json devPort")
+      },
+      annotations: { title: "Start the test copy", readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+    },
+    safe(async (a) => {
+      if (dev.running) {
+        const before = dev.port;
+        const s2 = await dev.start([], a.devPort ?? before);
+        await wireProject(dev.projectDir, s2);
+        const moved = dev.port !== before ? ` The app's addresses now use port ${dev.port}.` : "";
+        const missing = a.people ? dev.unknown(a.people) : [];
+        const add = missing.length ? ` ${missing.join(", ")} ${missing.length === 1 ? "isn't a test person" : "aren't test people"} yet: add them with dev_people_add.` : "";
+        return text(`The test copy is already running at ${s2.mockUrl}.${moved}${add}
+${describePeople(s2, dev.current())}`);
+      }
+      const wasReset = dev.wasReset;
+      const people = a.people ?? defaultPeople(await readText(join5(dev.projectDir, "docs", "brief.md")));
+      const devPort = a.devPort ?? await projectDevPort(dev.projectDir);
+      let s;
+      try {
+        s = await dev.start(people, devPort);
+      } catch (e) {
+        if (e instanceof BazaarToolError && e.kind === "local" && NODE_TOO_OLD.test(e.detail ?? "")) {
+          throw new BazaarToolError(
+            "local",
+            `${e.detail} So local testing isn't available here: use the real app (cloud mode) instead.`
+          );
+        }
+        throw e;
+      }
+      await wireProject(dev.projectDir, s);
+      const fresh = wasReset ? "This is a fresh test copy: earlier test data and logins are gone, so each person must log in again.\n" : "";
+      return text(
+        `${fresh}Started the test copy at ${s.mockUrl} (test app ${s.appId}). Wrote ${ENV_FILE} so the app's dev server uses it.
+` + describePeople(s, dev.current())
+      );
+    })
+  );
+  server.registerTool(
+    "dev_people_add",
+    {
+      description: "Adds test people to the running test copy and registers their app addresses. Nothing restarts and no test data is lost.",
+      inputSchema: { names: external_exports.array(external_exports.string().min(1)).min(1).describe('e.g. ["Priya"]') },
+      annotations: { title: "Add test people", readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+    },
+    safe(async (a) => text(`Added to the test copy.
+${describePeople(await dev.addPeople(a.names), dev.current())}`))
+  );
+  server.registerTool(
+    "dev_as",
+    {
+      description: 'Makes later data, sharing and group tool calls act as this test person in the test copy, until changed. "you" is the user.',
+      inputSchema: { person: external_exports.string().min(1).describe(`A test person's name, e.g. "Dana" or "you"`) },
+      annotations: { title: "Act as a test person", readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+    },
+    safe(async (a) => {
+      dev.actAs(a.person);
+      return text(`Now acting as ${dev.current()} in the test copy. Data, sharing and group tools use ${dev.current()}'s login until you switch.`);
+    })
+  );
+  server.registerTool(
+    "dev_stop",
+    {
+      description: "Stops the test copy. Its test data and logins are gone.",
+      inputSchema: {},
+      annotations: { title: "Stop the test copy", readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+    },
+    safe(async () => {
+      if (!dev.running) return text("The test copy isn't running.");
+      await dev.stop();
+      return text("Stopped the test copy. Its test data and logins are gone.");
+    })
+  );
+}
+
 // src/tools/groups.ts
 var appId2 = external_exports.string().describe("The app id from apps_list (groups are per app)");
 var groupId = external_exports.string();
 var userId = external_exports.string();
-var register4 = (server2, ctx) => {
-  server2.registerTool(
+var register5 = (server, ctx) => {
+  server.registerTool(
     "groups_list",
     {
       description: "Lists the app's groups and their members.",
@@ -46293,7 +47022,7 @@ var register4 = (server2, ctx) => {
     },
     safe(async (a) => json2(await withData(ctx, a.appId, (d) => d.groupsList())))
   );
-  server2.registerTool(
+  server.registerTool(
     "groups_create",
     {
       description: "Creates a group with at least one initial member (Bazaar rejects empty groups; name 30 characters at most). Use the group in permissions_grant with granteeType `group`.",
@@ -46306,7 +47035,7 @@ var register4 = (server2, ctx) => {
 Group id: ${g.id}`);
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "groups_add_member",
     {
       description: "Adds a user to a group.",
@@ -46318,7 +47047,7 @@ Group id: ${g.id}`);
       return text(`Added user ${a.userId} to group ${a.groupId}.`);
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "groups_remove_member",
     {
       description: "Removes a user from a group. Without confirm: true it only describes what would happen and changes nothing; ask the user before passing confirm: true.",
@@ -46341,8 +47070,8 @@ Group id: ${g.id}`);
 var appId3 = external_exports.string().describe("The app id from apps_list");
 var types = external_exports.array(external_exports.enum(["read", "insert", "update", "delete"])).min(1);
 var filter2 = external_exports.record(external_exports.string(), external_exports.unknown()).optional().describe('Restrict to matching documents, e.g. {"status":"open"}');
-var register5 = (server2, ctx) => {
-  server2.registerTool(
+var register6 = (server, ctx) => {
+  server.registerTool(
     "permissions_list",
     {
       description: "Lists who has been granted access to the app's collections. Each entry starts with a plain-language sentence. Bazaar's built-in permissions on reserved collections (names starting with _) are hidden unless includeSystem is true or a specific collection is given.",
@@ -46365,7 +47094,7 @@ var register5 = (server2, ctx) => {
       );
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "permissions_grant",
     {
       description: "Grants a user, team, org, group, admins or anyone access to a collection. granteeId is required except for `any` and `admins`. If notifyMessage is set, Bazaar sends the grantee a notification (likely an email) containing that message; check the wording with the user first.",
@@ -46398,7 +47127,7 @@ var register5 = (server2, ctx) => {
 Permission id: ${p.id}`);
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "permissions_revoke",
     {
       description: "Revokes a permission by id. Without confirm: true it only describes what would be revoked and changes nothing; ask the user before passing confirm: true.",
@@ -46418,7 +47147,7 @@ Nothing was changed. Call again with confirm: true to revoke.`;
       return text(out);
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "links_list",
     {
       description: "Lists the app's share links with what each allows.",
@@ -46437,7 +47166,7 @@ Nothing was changed. Call again with confirm: true to revoke.`;
       );
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "links_create",
     {
       description: "Creates a share link that lets whoever opens it (up to `limit` people, default 1) access a collection. Returns the URL.",
@@ -46459,7 +47188,7 @@ URL: ${l.url}
 Link id: ${l.id}`);
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "links_delete",
     {
       description: "Deletes a share link by id. Without confirm: true it only describes what would be deleted and changes nothing; ask the user before passing confirm: true.",
@@ -46479,7 +47208,7 @@ Nothing was changed. Call again with confirm: true to delete.`;
       return text(out);
     })
   );
-  server2.registerTool(
+  server.registerTool(
     "granted_list",
     {
       description: "Lists what other people have shared with you in this app.",
@@ -46492,20 +47221,63 @@ Nothing was changed. Call again with confirm: true to delete.`;
 
 // src/server.ts
 function buildServer(auth) {
-  const server2 = new McpServer({ name: "bazaar", version: "0.1.0" });
+  const server = new McpServer({ name: "bazaar", version: "0.1.0" });
   const ctx = { auth };
-  register(server2, ctx);
-  register2(server2, ctx);
-  register3(server2, ctx);
-  register5(server2, ctx);
-  register4(server2, ctx);
-  return server2;
+  register(server, ctx);
+  register2(server, ctx);
+  register3(server, ctx);
+  register6(server, ctx);
+  register5(server, ctx);
+  return server;
+}
+var DEV_PREFIX = "Test copy (local mock): ";
+function prefixed(server) {
+  return new Proxy(server, {
+    get(target, prop) {
+      if (prop !== "registerTool") return Reflect.get(target, prop, target);
+      return (name, config3, cb) => target.registerTool(
+        name,
+        { ...config3, description: DEV_PREFIX + (config3.description ?? "") },
+        cb
+      );
+    }
+  });
+}
+function buildDevServer(dev) {
+  const real = new McpServer({ name: "bazaar-dev", version: "0.1.0" });
+  const server = prefixed(real);
+  const ctx = { auth: dev, dev };
+  register3(server, ctx);
+  register6(server, ctx);
+  register5(server, ctx);
+  register4(server, ctx);
+  server.registerTool(
+    "bazaar_whoami",
+    {
+      description: "Shows which test person the test copy is acting as right now (see dev_as), and who the test people are.",
+      inputSchema: {},
+      annotations: { title: "Who am I (test copy)", readOnlyHint: true }
+    },
+    safe(async () => {
+      const me = await (await dev.dashboard()).me();
+      const people = dev.state().people.map((p) => p.name).join(", ");
+      return text(`Test copy: acting as ${dev.current()} (user id ${me.id}). Test people: ${people}.`);
+    })
+  );
+  return real;
 }
 
 // src/main.ts
-var server = buildServer(new PastedTokenProvider({ startCapture: () => startTokenCapture() }));
-await server.connect(new StdioServerTransport());
-console.error("bazaar MCP server ready");
+if (process.env.BAZAAR_DEV === "1") {
+  const provider = new DevMockProvider({ projectDir: process.cwd() });
+  stopOnStdinClose(provider);
+  await buildDevServer(provider).connect(new StdioServerTransport());
+  console.error("bazaar-dev MCP server ready");
+} else {
+  const server = buildServer(new PastedTokenProvider({ startCapture: () => startTokenCapture() }));
+  await server.connect(new StdioServerTransport());
+  console.error("bazaar MCP server ready");
+}
 /*! Bundled license information:
 
 xmlhttprequest-ssl/lib/XMLHttpRequest.js:

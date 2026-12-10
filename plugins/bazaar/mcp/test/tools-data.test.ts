@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -135,6 +135,32 @@ describe("data tools", () => {
     expect(bad.text).toMatch(/config/i);
     const esc = await call("collection_export", { appId, collection: c, format: "json", path: join(dir, "bazaar-mcp", "..", "bazaar-mcp", "a.json") });
     expect(esc.isError).toBe(true);
+  });
+
+  it("export refuses to overwrite unless asked, refuses relative paths, and reports local errors plainly", async () => {
+    const c = col();
+    await call("collection_insert_many", { appId, collection: c, docs: mk(3) });
+    const out = join(await mkdtemp(join(tmpdir(), "bazaar-exp-")), "x.json");
+    await writeFile(out, "keep me");
+    const refused = await call("collection_export", { appId, collection: c, format: "json", path: out });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("already exists");
+    expect(refused.text).toContain("overwrite: true");
+    expect(refused.text).not.toMatch(/Bazaar/);
+    expect(await readFile(out, "utf8")).toBe("keep me");
+    const ok = await call("collection_export", { appId, collection: c, format: "json", path: out, overwrite: true });
+    expect(ok.isError).toBe(false);
+    expect(JSON.parse(await readFile(out, "utf8"))).toHaveLength(3);
+
+    const rel = await call("collection_export", { appId, collection: c, format: "json", path: "out/x.json" });
+    expect(rel.isError).toBe(true);
+    expect(rel.text).toContain("use an absolute path or one starting with ~");
+
+    const dirTarget = await mkdtemp(join(tmpdir(), "bazaar-exp-"));
+    const isDir = await call("collection_export", { appId, collection: c, format: "json", path: dirTarget, overwrite: true });
+    expect(isDir.isError).toBe(true);
+    expect(isDir.text).toContain(`Couldn't write ${dirTarget}: EISDIR`);
+    expect(isDir.text).not.toContain("talking to Bazaar");
   });
 
   it("rejects an app that is not the user's", async () => {

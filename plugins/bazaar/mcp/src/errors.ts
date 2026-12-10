@@ -7,6 +7,7 @@ export type ErrorKind =
   | "bad_request"
   | "rate_limited"
   | "network"
+  | "local"
   | "unknown";
 
 export class BazaarToolError extends Error {
@@ -48,13 +49,20 @@ const MESSAGES: Record<ErrorKind, string> = {
   bad_request: "Bazaar rejected the request as invalid.",
   rate_limited: "Bazaar is rate limiting requests. Wait a moment and try again.",
   network: "Could not reach Bazaar. Check your network and BAZAAR_URL.",
+  local: "Something went wrong on this computer.",
   unknown: "Something went wrong talking to Bazaar.",
 };
 
 export function userMessage(e: unknown): string {
   if (e instanceof BazaarToolError) {
+    // Local errors are about this machine, not Bazaar: the detail is the whole message.
+    if (e.kind === "local" && e.detail) return e.detail;
     const base = MESSAGES[e.kind];
     return e.detail ? `${base} (${e.detail})` : base;
+  }
+  const code = (e as NodeJS.ErrnoException | undefined)?.code;
+  if (e instanceof Error && typeof code === "string" && "syscall" in e) {
+    return `A file operation on this computer failed (${code}).`;
   }
   return "Something went wrong talking to Bazaar.";
 }

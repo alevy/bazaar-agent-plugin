@@ -1,11 +1,12 @@
 import { z } from "zod";
 import type { App } from "../bazaar-client/types.js";
-import { json, safe, text, type ToolModule } from "./format.js";
+import { json, ownedApp, safe, text, type ToolModule } from "./format.js";
 
 const view = (a: App) => ({ id: a.id, name: a.name, url: a.url, redirectUris: a.redirectUris, owner: { id: a.ownerId, type: a.ownerType } });
 const uris = (a: App) => (a.redirectUris.length ? a.redirectUris.join(", ") : "(none)");
 
-export const register: ToolModule = (server, { auth }) => {
+export const register: ToolModule = (server, ctx) => {
+  const { auth } = ctx;
   server.registerTool(
     "apps_list",
     {
@@ -19,11 +20,11 @@ export const register: ToolModule = (server, { auth }) => {
   server.registerTool(
     "apps_get",
     {
-      description: "Shows one Bazaar app's name, URL and redirect URIs.",
+      description: "Shows one of the user's Bazaar apps: its name, URL and redirect URIs.",
       inputSchema: { appId: z.string().describe("The app id from apps_list") },
       annotations: { title: "Get app", readOnlyHint: true },
     },
-    safe(async ({ appId }) => json(view(await (await auth.dashboard()).getApp(appId)))),
+    safe(async ({ appId }) => json(view(await ownedApp(ctx, appId)))),
   );
 
   server.registerTool(
@@ -49,7 +50,7 @@ export const register: ToolModule = (server, { auth }) => {
     "apps_update",
     {
       description:
-        "Changes a Bazaar app's name or URL, or adds or removes redirect URIs. Redirect URIs are only changed when you pass addRedirectUris or removeRedirectUris, and the result lists the final set.",
+        "Changes a Bazaar app's name or URL, or adds or removes redirect URIs. Redirect URIs are only changed when you pass addRedirectUris or removeRedirectUris, and the result lists the final set. Removing a redirect URI can break sign-in for the app, so confirm removals with the user.",
       inputSchema: {
         appId: z.string(),
         name: z.string().min(1).optional(),
@@ -57,19 +58,21 @@ export const register: ToolModule = (server, { auth }) => {
         addRedirectUris: z.array(z.string()).optional(),
         removeRedirectUris: z.array(z.string()).optional(),
       },
-      annotations: { title: "Update app", readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      annotations: { title: "Update app", readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     safe(async ({ appId, name, url, addRedirectUris, removeRedirectUris }) => {
-      const dash = await auth.dashboard();
+      const cur = await ownedApp(ctx, appId);
       const patch: { name?: string; url?: string; redirectUris?: string[] } = {};
       if (name !== undefined) patch.name = name;
       if (url !== undefined) patch.url = url;
       if (addRedirectUris?.length || removeRedirectUris?.length) {
-        const cur = await dash.getApp(appId);
         const remove = new Set(removeRedirectUris ?? []);
         patch.redirectUris = [...new Set([...cur.redirectUris, ...(addRedirectUris ?? [])])].filter((u) => !remove.has(u));
       }
-      const app = await dash.updateApp(appId, patch);
+      if (!Object.keys(patch).length) {
+        return text(`Nothing to change: pass name, url, addRedirectUris or removeRedirectUris. App "${cur.name}" (${cur.id}) redirect URIs: ${uris(cur)}`);
+      }
+      const app = await (await auth.dashboard()).updateApp(appId, patch);
       return text(`Updated app "${app.name}" (${app.id}). Redirect URIs are now: ${uris(app)}\n${JSON.stringify(view(app), null, 2)}`);
     }),
   );
@@ -83,12 +86,11 @@ export const register: ToolModule = (server, { auth }) => {
       annotations: { title: "Delete app", readOnlyHint: false, destructiveHint: true },
     },
     safe(async ({ appId, confirm }) => {
-      const dash = await auth.dashboard();
-      const app = await dash.getApp(appId);
+      const app = await ownedApp(ctx, appId);
       if (!confirm) {
         return text(`Would delete app "${app.name}" (${app.id}) and its data. Nothing was changed. Call again with confirm: true to delete it.`);
       }
-      await dash.deleteApp(appId);
+      await (await auth.dashboard()).deleteApp(appId);
       return text(`Deleted app "${app.name}" (${app.id}).`);
     }),
   );

@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { access, mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { z } from "zod";
@@ -21,10 +21,23 @@ export function insideConfigDir(p: string): boolean {
   return rel === "" || !(rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel));
 }
 
-/** Expands a leading `~` and resolves against the current directory. */
+/**
+ * Expands a leading `~` and normalizes. Relative paths are refused: they would resolve against the
+ * server's working directory, which the user can't see.
+ */
 export function resolvePath(p: string): string {
   if (p === "~" || p.startsWith("~/") || p.startsWith("~" + sep)) p = homedir() + p.slice(1);
+  if (!isAbsolute(p)) throw new BazaarToolError("local", `"${p}" is a relative path; use an absolute path or one starting with ~`);
   return resolve(p);
+}
+
+const fsCode = (e: unknown) => (e as NodeJS.ErrnoException)?.code ?? "error";
+
+/** Turn a local file-system failure into a message about this computer, not Bazaar. */
+function writeError(target: string, e: unknown): BazaarToolError {
+  const code = fsCode(e);
+  if (code === "EEXIST") return new BazaarToolError("local", `Couldn't write ${target}: a file already exists there. Pass overwrite: true to replace it.`);
+  return new BazaarToolError("local", `Couldn't write ${target}: ${code}`);
 }
 
 /** RFC 4180 field quoting. */
@@ -207,7 +220,7 @@ export const register: ToolModule = (server, ctx) => {
     "collection_export",
     {
       description:
-        "Writes all documents of a collection (optionally filtered) to a local file as JSON or CSV, and returns only the count and path, never the data. CSV columns are the union of top-level keys, with nested values JSON-encoded. Refuses paths inside the Bazaar MCP config directory.",
+        "Writes all documents of a collection (optionally filtered) to a local file as JSON or CSV, and returns only the count and path, never the data. CSV columns are the union of top-level keys, with nested values JSON-encoded. Refuses to replace an existing file unless overwrite: true (ask the user first), and refuses paths inside the Bazaar MCP config directory.",
       inputSchema: {
         appId,
         ownerId,
@@ -215,12 +228,15 @@ export const register: ToolModule = (server, ctx) => {
         filter,
         format: z.enum(["json", "csv"]),
         path: z.string().min(1).describe("Destination file, absolute or starting with ~; parent directories are created"),
+        overwrite: z.boolean().optional().describe("Replace the file if it already exists (default false)"),
       },
-      annotations: { title: "Export collection", readOnlyHint: true },
+      annotations: { title: "Export collection", readOnlyHint: false, destructiveHint: true },
     },
     safe(async (a) => {
       const target = resolvePath(a.path);
-      if (insideConfigDir(target)) throw new BazaarToolError("bad_request", "refusing to write inside the Bazaar MCP config directory");
+      if (insideConfigDir(target)) throw new BazaarToolError("local", `Refusing to write ${target}: it is inside the Bazaar MCP config directory.`);
+      // Fail fast before fetching; the `wx` flag below is what actually guarantees no overwrite.
+      if (!a.overwrite && (await access(target).then(() => true, () => false))) throw writeError(target, { code: "EEXIST" });
       const docs = await withData(ctx, a.appId, async (d) => {
         const all: Doc[] = [];
         for (let off = 0; ; off += PAGE) {
@@ -229,8 +245,12 @@ export const register: ToolModule = (server, ctx) => {
           if (got.length < PAGE) return all;
         }
       });
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, a.format === "json" ? JSON.stringify(docs, null, 2) : toCsv(docs), "utf8");
+      try {
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, a.format === "json" ? JSON.stringify(docs, null, 2) : toCsv(docs), { encoding: "utf8", flag: a.overwrite ? "w" : "wx" });
+      } catch (e) {
+        throw writeError(target, e);
+      }
       return text(`Exported ${plural(docs.length, "document")} from \`${a.collection}\` to ${target} as ${a.format}.`);
     }),
   );

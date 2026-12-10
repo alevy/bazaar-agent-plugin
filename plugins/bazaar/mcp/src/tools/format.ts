@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AuthProvider } from "../auth/provider.js";
 import { DataClient } from "../bazaar-client/data.js";
-import type { Filter, GranteeType, PermissionType } from "../bazaar-client/types.js";
+import type { App, Filter, GranteeType, PermissionType } from "../bazaar-client/types.js";
 import { BazaarToolError, userMessage } from "../errors.js";
 
 export type ToolContext = { auth: AuthProvider };
@@ -25,12 +25,21 @@ export function safe<A>(fn: (args: A) => Promise<ToolResult>): (args: A) => Prom
 const isExpired = (e: unknown) => e instanceof BazaarToolError && e.kind === "expired";
 
 /**
+ * One of the user's own apps (owned or administered), as apps_list returns it. For any other id this
+ * throws not_found: the server's getApp would return a stranger's public profile, which tools must not act on.
+ */
+export async function ownedApp(ctx: ToolContext, appId: string): Promise<App> {
+  const app = (await (await ctx.auth.dashboard()).listApps()).find((a) => a.id === appId);
+  if (!app) throw new BazaarToolError("not_found", "not one of your apps");
+  return app;
+}
+
+/**
  * Run `fn` against the data API of one of the user's apps. If the app token is rejected as expired,
  * drops it and retries the whole connect+fn once.
  */
 export async function withData<T>(ctx: ToolContext, appId: string, fn: (d: DataClient) => Promise<T>): Promise<T> {
-  const apps = await (await ctx.auth.dashboard()).listApps();
-  if (!apps.some((a) => a.id === appId)) throw new BazaarToolError("not_found", "not one of your apps");
+  await ownedApp(ctx, appId);
 
   const attempt = async (): Promise<T> => {
     const session = await ctx.auth.appSession(appId);

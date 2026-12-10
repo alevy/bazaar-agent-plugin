@@ -6,6 +6,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthProvider } from "../src/auth/provider.js";
 import { PastedTokenProvider } from "../src/auth/pasted-token.js";
+import { DashboardClient } from "../src/bazaar-client/dashboard.js";
 import { BazaarToolError } from "../src/errors.js";
 import { buildServer } from "../src/server.js";
 import { withData } from "../src/tools/format.js";
@@ -64,7 +65,10 @@ describe("tools", () => {
     const by = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
     for (const n of ["bazaar_whoami", "apps_list", "apps_get"]) expect(by[n]?.readOnlyHint).toBe(true);
     expect(by.apps_delete?.destructiveHint).toBe(true);
-    for (const n of ["collections_list", "collection_query", "collection_get", "collection_export"]) expect(by[n]?.readOnlyHint).toBe(true);
+    for (const n of ["collections_list", "collection_query", "collection_get"]) expect(by[n]?.readOnlyHint).toBe(true);
+    expect(by.collection_export?.readOnlyHint).toBe(false);
+    expect(by.collection_export?.destructiveHint).toBe(true);
+    expect(by.apps_update?.destructiveHint).toBe(true);
     expect(by.collection_delete?.destructiveHint).toBe(true);
     for (const n of ["permissions_list", "links_list", "granted_list", "groups_list"]) expect(by[n]?.readOnlyHint).toBe(true);
     for (const n of ["permissions_revoke", "links_delete", "groups_remove_member"]) expect(by[n]?.destructiveHint).toBe(true);
@@ -105,6 +109,40 @@ describe("tools", () => {
     expect(JSON.parse((await call("apps_list")).text).some((a: any) => a.id === id)).toBe(true);
     await call("apps_delete", { appId: id, confirm: true });
     expect(JSON.parse((await call("apps_list")).text).some((a: any) => a.id === id)).toBe(false);
+  });
+});
+
+describe("app ownership", () => {
+  it("apps_get, apps_update and apps_delete refuse an app the user doesn't manage", async () => {
+    const stranger = await mock.devLogin("stranger@example.com");
+    const other = await new DashboardClient(mock.url, stranger).createApp({ name: "NotYours", url: "http://localhost:5999/", redirectUris: [] });
+    const { call } = await setup();
+    await call("bazaar_connect");
+    for (const [name, args] of [
+      ["apps_get", { appId: other.id }],
+      ["apps_update", { appId: other.id, name: "Mine now" }],
+      ["apps_delete", { appId: other.id }],
+      ["apps_delete", { appId: other.id, confirm: true }],
+    ] as const) {
+      const r = await call(name, args);
+      expect(r.isError, name).toBe(true);
+      expect(r.text, name).toContain("not one of your apps");
+      expect(r.text, name).not.toContain("NotYours");
+    }
+    expect((await new DashboardClient(mock.url, stranger).getApp(other.id)).name).toBe("NotYours");
+  });
+
+  it("apps_update with no fields changes nothing", async () => {
+    const { call } = await setup();
+    await call("bazaar_connect");
+    await call("apps_create", { name: "Noop", url: "http://localhost:5101/" });
+    const id = JSON.parse((await call("apps_list")).text).find((a: any) => a.name === "Noop").id as string;
+    const spy = vi.spyOn(DashboardClient.prototype, "updateApp");
+    const r = await call("apps_update", { appId: id });
+    expect(r.isError).toBe(false);
+    expect(r.text).toMatch(/^Nothing to change/);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 });
 

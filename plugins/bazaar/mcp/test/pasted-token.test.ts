@@ -246,4 +246,29 @@ describe("PastedTokenProvider two-phase connect", () => {
     await p.settled();
     expect(await p.startConnect()).toMatchObject({ status: "connected" });
   });
+
+  describe("waitForConnect", () => {
+    it("resolves connected as soon as the token arrives", async () => {
+      const { pages, startCapture } = fakePages();
+      const p = new PastedTokenProvider({ startCapture });
+      await p.startConnect();
+      setTimeout(() => pages[0]!.deliver(good), 50);
+      const t0 = Date.now();
+      const s = await p.waitForConnect(1000);
+      expect(s.status).toBe("connected");
+      expect(Date.now() - t0).toBeLessThan(1000);
+    });
+
+    it("resolves pending after about ms when nothing is pasted", async () => {
+      const { pages, startCapture } = fakePages();
+      const p = new PastedTokenProvider({ startCapture });
+      await p.startConnect();
+      const t0 = Date.now();
+      const s = await p.waitForConnect(100);
+      const dt = Date.now() - t0;
+      expect(s).toMatchObject({ status: "pending", url: pages[0]!.url, started: false });
+      expect(dt).toBeGreaterThanOrEqual(90);
+      expect(dt).toBeLessThan(500);
+    });
+  });
 });

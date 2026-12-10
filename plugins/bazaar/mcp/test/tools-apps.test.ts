@@ -117,6 +117,21 @@ describe("tools", () => {
     expect((await call("bazaar_whoami")).text).toContain("Id:");
   });
 
+  it("bazaar_connect with waitSeconds returns Connected once the paste arrives", async () => {
+    const pg = page();
+    const { call } = await setup(pg.startCapture);
+    setTimeout(() => pg.deliver(token), 200);
+    const r = await call("bazaar_connect", { waitSeconds: 1 });
+    expect(r.isError).toBe(false);
+    expect(r.text).toMatch(/^Connected as /);
+  });
+
+  it("bazaar_connect rejects waitSeconds above 120", async () => {
+    const { call } = await setup();
+    const r = await call("bazaar_connect", { waitSeconds: 121 });
+    expect(r.isError).toBe(true);
+  });
+
   it("after the token expires, bazaar_connect opens a new page instead of a stale Connected", async () => {
     let n = 0;
     const tokens: ((t: string) => void)[] = [];

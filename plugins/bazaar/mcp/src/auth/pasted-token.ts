@@ -65,6 +65,21 @@ export class PastedTokenProvider implements AuthProvider {
     return last && !last.ok ? { status: "failed", message: last.message, url } : { status: "pending", url, started: true };
   }
 
+  async waitForConnect(ms: number): Promise<ConnectState> {
+    const pending = this.pending;
+    if (!pending) return this.startConnect();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<"timeout">((res) => (timer = setTimeout(() => res("timeout"), ms)));
+    try {
+      const r = await Promise.race([pending.done.then(() => "done" as const), timedOut]);
+      if (r === "done") return this.startConnect();
+    } finally {
+      clearTimeout(timer);
+    }
+    if (pending.checking) return { status: "checking" };
+    return { status: "pending", url: await pending.ready, started: false };
+  }
+
   pendingConnectUrl(): string | undefined {
     return this.pending?.url;
   }

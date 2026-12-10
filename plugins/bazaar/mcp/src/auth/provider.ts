@@ -22,6 +22,11 @@ export interface AuthProvider {
   invalidateAppSession(appId: string): Promise<void>;
   /** Start (or report on) connecting. Never waits for the user. */
   startConnect(): Promise<ConnectState>;
+  /**
+   * Wait up to `ms` for the pending token page to finish. Resolves as soon as it delivers (connected or
+   * failed), or after `ms` with the current pending state. With no page open it behaves like startConnect.
+   */
+  waitForConnect(ms: number): Promise<ConnectState>;
   /** The URL of the token page while one is waiting for a token, else undefined. */
   pendingConnectUrl(): string | undefined;
   disconnect(): Promise<void>;

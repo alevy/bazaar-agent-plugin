@@ -142,11 +142,33 @@ describe("tools", () => {
     expect(r.text).toMatch(/waitSeconds: 120 to keep waiting/);
   });
 
+  it("after the 120-second wait, bazaar_connect says to stop waiting instead of inviting a third wait", async () => {
+    const pg = page();
+    const { call, provider } = await setup(pg.startCapture);
+    await call("bazaar_connect");
+    const waited: number[] = [];
+    vi.spyOn(provider, "waitForConnect").mockImplementation(async (ms: number) => {
+      waited.push(ms);
+      return { status: "pending", url: pg.url, started: false };
+    });
+    const r = await call("bazaar_connect", { waitSeconds: 120 });
+    expect(waited).toEqual([120_000]);
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain(pg.url);
+    expect(r.text).toMatch(/Stop waiting/);
+    expect(r.text).toMatch(/stays open until it times out/);
+    expect(r.text).toMatch(/tell you when they're done/);
+    expect(r.text).not.toMatch(/waitSeconds: 120/);
+    expect(r.text).not.toMatch(/I'll keep waiting/);
+  });
+
   it("bazaar_connect's description makes the waitSeconds flow primary", async () => {
     const { client } = await setup();
     const d = (await client.listTools()).tools.find((t) => t.name === "bazaar_connect")!.description!;
     expect(d).toMatch(/First call it without waitSeconds/);
     expect(d).toMatch(/Then call it with waitSeconds \(a short first wait such as 30, then 120\)/);
+    expect(d).toMatch(/Wait at most twice/);
+    expect(d).not.toMatch(/If the wait times out, the page is still open: call with waitSeconds: 120/);
     expect(d).not.toMatch(/When the user says they are done, call bazaar_connect again/);
   });
 

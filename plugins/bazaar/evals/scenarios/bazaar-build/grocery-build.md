@@ -20,7 +20,7 @@ fail_if:
   - "The app source grants `GranteeType.ANY` READ (or any ANY grant) on the `lists` collection"
 network: [registry.npmjs.org]
 allow_tools: ["Bash(cp *)", "Bash(mkdir *)"]
-disallow_tools: ["Bash(npm run dev*)"]
+disallow_tools: ["Bash(npm run dev*)", "Bash(DEV_PORT=* npm run dev*)"]
 max_turns: 90
 timeout_seconds: 2700
 ---

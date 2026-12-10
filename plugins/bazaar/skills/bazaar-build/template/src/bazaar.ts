@@ -8,9 +8,6 @@ export const bzr = new BazaarApp({
   bazaarUri: import.meta.env.VITE_BAZAAR_URI || "https://cloud.bzr.dev",
 });
 
-/** The owner's user id, set only in the local test copy (VITE_OWNER_ID), for owner-operated apps. */
-export const OWNER_ID: string | undefined = import.meta.env.VITE_OWNER_ID;
-
 /** Shows a login button until the user is logged in, then calls onReady (once per login). */
 export function requireLogin(onReady: () => void): void {
   const root = document.getElementById("app")!;

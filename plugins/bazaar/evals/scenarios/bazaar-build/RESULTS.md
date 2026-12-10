@@ -83,3 +83,35 @@ criterion now expects a no-terminal way to start the server.
 
 tock-build was not re-run (the changed lines are the dev fallback, shared with grocery-build, and
 step 0 cases that tock's fixture doesn't hit).
+
+## v2 Task 8: local multi-user loop
+
+The skill picks a dev mode from `bazaar.json` `devMode` (missing + real `appId` → records `cloud`;
+missing + no `appId` → the session-start line, or one question). Local mode: no `apps_create` or
+`bazaar_whoami`; `dev_start` with people named after the brief's roles; `DEV_PORT=<devPort> npm run
+dev` in the background (re-register with `dev_start({ devPort })` if Vite moves); one address per
+person plus the Safari note; always offer a seeded scenario (`dev_as` + data tools); `built: true`
+after the first passing build; act out multi-person flows in a browser (Claude in Chrome, built-in
+browser, or project-local Playwright under `.bazaar-dev/pw/`), else say so and give steps. Owner id
+has one home, `src/config.ts` (`VITE_OWNER_ID || ""` locally, the `bazaar_whoami` id in cloud);
+the template's `src/bazaar.ts` no longer exports `OWNER_ID`.
+
+`grocery-build` and `tock-build` now record `devMode: "cloud"` (`build.setup.sh`). All three
+scenarios also disallow `Bash(DEV_PORT=* npm run dev*)`, since the skill now prefixes the port.
+
+| Scenario | RED (`--without-skill bazaar-build`) | GREEN |
+|---|---|---|
+| local-dinner (new; fixtures `dinner-wireframes` + `dinner-style`) | FAIL: real `apps_create` on the user's account, no `dev_start`, no build (stopped after a refused compound Bash), no people/addresses, no `built` | R1 PASS 11/11, but the reply only listed addresses and steps, no scenario offer. Skill: "always offer a scenario, even if the dev server didn't start"; criterion added. R2 PASS 12/12 ("Want me to set up a starting point, such as Dana's table with Sam already joined…") |
+| grocery-build (cloud fixture) | — | PASS 12/12 |
+| tock-build (cloud fixture) | — | R1 PASS; R2 (after the OWNER_ID ruling) PASS 11/11 |
+
+Checked by hand (R2 workspaces and traces): local-dinner's only plugin tool call is
+`bazaar-dev__dev_start` (`["Dana (founder)","Sam","Priya"]`); `bazaar.json` is
+`{appId: "", devMode: "local", built: true}`; `.env.development.local` holds the three `VITE_*` keys
+and `.gitignore` lists it and `.bazaar-dev/`; mock log registers `localhost`, `127.0.0.1`,
+`dana./sam./priya.localhost` on 5173; `DEV_PORT=5173 npm run dev` was tried in the background and
+refused, and the reply gave the no-terminal fallback. tock's `src/` imports `OWNER_ID` only from
+`./config` (`VITE_OWNER_ID || "<whoami id>"`).
+
+Not exercised: acting out flows in a real browser (no browser tool in evals; Playwright can't fetch
+a browser in the sandbox), Vite moving to another port, the "unknown" dev-mode question.

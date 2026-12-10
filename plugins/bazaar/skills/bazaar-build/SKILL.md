@@ -29,7 +29,7 @@ Run shell commands one at a time (no `&&` chains or `cat` of many files: use the
 3. **Pick the dev mode** from `bazaar.json` `devMode`:
    - `"local"` or `"cloud"`: use it. A recorded `devMode` always wins.
    - Missing, with a real `appId` (an earlier project): write `"devMode": "cloud"` into `bazaar.json` and carry on as before. Switch to local only if the user asks; then say first what changes (a test copy with test people; `src/bazaar.ts` and `vite.config.ts` are replaced by the template's versions) and copy those two files from `template/`.
-   - Missing, no `appId`: go by the session's "Bazaar dev environment:" line: `local` → `"local"`, `remote` → `"cloud"`, `unknown` (or no line) → ask once, "Are you running this on your own computer, so links like localhost open in your browser?" (yes → `"local"`, no → `"cloud"`). Write the answer into `bazaar.json`.
+   - Missing, no `appId`: go by the session's "Bazaar dev environment:" line: `local` → `"local"`, `remote` → `"cloud"`, `unknown (node too old for local testing)` → `"cloud"` without asking (say in one line that testing on this computer needs a newer Node.js, so it uses their real Bazaar account), any other `unknown` (or no line) → ask once, "Are you running this on your own computer, so links like localhost open in your browser?" (yes → `"local"`, no → `"cloud"`). Write the answer into `bazaar.json`.
 4. **Cloud only:** call `bazaar_whoami`. Not connected: **REQUIRED SUB-SKILL** `bazaar:bazaar-connect`, then continue. Keep the user id: owner-operated apps need it. **Local mode needs no Bazaar connection** until deploy; don't call `bazaar_whoami` or any other real `bazaar` tool.
 
 The dev port is `bazaar.json` `devPort` (5173 when missing). Every address below uses the port the dev server actually runs on (section 6).
@@ -52,7 +52,7 @@ The dev port is `bazaar.json` `devPort` (5173 when missing). Every address below
 
 **Cloud mode: register the app with Bazaar.** If `bazaar.json` has an empty `appId`:
 - Call `apps_create` with `name` = the brief's app name (its title without ": brief"), `url` = `http://localhost:<devPort>`, `redirectUris` = `["http://localhost:<devPort>"]`.
-- Write the returned id into `bazaar.json` as `appId` (keep the other keys).
+- Write the returned id into `bazaar.json` as `appId`, together with `"built": false` (keep the other keys); section 5 sets it to `true` after the first build that passes.
 - Tell the user in one line: the app is registered under their Bazaar account; for now it only accepts logins from their own computer, and publishing adds the real address later.
 
 In cloud mode, if `appId` is set, call `apps_get` and check `http://localhost:<devPort>` is a redirect URI; add it with `apps_update` if missing.
@@ -106,7 +106,7 @@ Run `npm install` (if not done in section 1), then `npm run build`, each as its 
 
 ## 6. Run it
 
-Start the dev server with the Bash tool's background option: `DEV_PORT=<devPort> npm run dev` with `run_in_background: true`. Never run it in the foreground; it doesn't end. Check its output once for the address it prints: if another program has the port, Vite moves to the next free one, and **that port is the one to use everywhere**. Local mode: call `dev_start({ devPort: <actual port> })` so the test people's addresses move with it. Cloud mode: add `http://localhost:<actual port>` to the app's redirect URIs with `apps_update`.
+Start the dev server with the Bash tool's background option: `DEV_PORT=<devPort> npm run dev` with `run_in_background: true`. Never run it in the foreground; it doesn't end. Check its output once for the address it prints: if another program has the port, Vite moves to the next free one, and **that port is the one to use everywhere**. If Vite says this project's dev server is already running ("Found another Vite serve process … at <url>"), don't start another or restart it: use that address and its port. Local mode: call `dev_start({ devPort: <actual port> })` so the test people's addresses move with it. Cloud mode: add `http://localhost:<actual port>` to the app's redirect URIs with `apps_update`, and while the app isn't online yet (`pagesUrl` empty) set its `url` to that address too, so share links land on it.
 
 If the command is refused or fails, don't retry in other ways: say in one plain line that you couldn't start it from here, and offer a way that needs no terminal: in the Claude desktop app they can type `! npm run dev` in this chat box (the `!` runs it on their computer); or they can ask you to try again and approve the command when asked; or a technical helper can run `npm run dev` in this folder. Don't explain sandboxes, permission modes or how the session was launched.
 

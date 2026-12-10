@@ -45,8 +45,8 @@ Otherwise go by the project state:
 | No project | `bazaar-scope` |
 | Repo without `bazaar.json`, no `docs/brief.md` | `bazaar-scope` |
 | Brief, no `docs/design/` yet | `bazaar-design`: wireframes for `Design depth: full`, looks for `quick` (no depth line: design decides) |
-| `docs/design/wireframes/`, no `docs/design/looks/` or `look-*.html` | `bazaar-design`: agree the content, then looks (don't redraw the wireframes) |
-| `look-*.html`, no `docs/design/style.md` | `bazaar-design`: pick a look |
+| `docs/design/wireframes/`, no `docs/design/mockups/look-*.html` | `bazaar-design`: agree the content, then looks (don't redraw the wireframes) |
+| `docs/design/mockups/look-*.html`, no `docs/design/style.md` | `bazaar-design`: pick a look |
 | Brief and `docs/design/style.md`, no `bazaar.json` | `bazaar-build` |
 | `bazaar.json` without `appId` | `bazaar-build` |
 | `appId` set, `pagesUrl` empty (built, not deployed) | `bazaar-deploy`, or `bazaar-build` to keep changing it |

@@ -17,7 +17,7 @@ Talk in plain language, make the technical calls yourself and say each in one li
 
 - Read `docs/brief.md`. No brief (or not a Bazaar project)? Say so in one line and stop; scoping comes first (`bazaar:bazaar-scope`). Status still draft? Ask whether it's approved before designing.
 - List the **Screens** and **Flows** sections. Every screen gets a wireframe (full depth) and a mockup. If the brief has a share action or a "Shared with me" screen, these include a **share dialog** (who it's shared with, view or edit, remove) and the **shared-with-me screen** (who shared it, what you can do, a Leave button).
-- **Design depth.** Read the `Design depth:` line. No such line (a brief from before it existed)? Decide it now: **`quick`** when people work in at most 2 screens (don't count Signed out, or a thank-you shown in place on a form) and there is 1 main flow; otherwise **`full`**. Write the line under `Patterns used:` (e.g. `Design depth: full (5 screens, 4 flows)`) and say it in one line. The user can override either way ("skip the wireframes", "show me the screens first"); update the line with their reason.
+- **Design depth.** Read the `Design depth:` line. No such line (a brief from before it existed) and nothing in `docs/design/` yet? Decide it now: **`quick`** when people work in at most 2 screens (don't count Signed out, or a thank-you shown in place on a form) and there is 1 main flow; otherwise **`full`**. Write the line under `Patterns used:` (e.g. `Design depth: full (4 working screens, 4 flows)`) and say it in one line. The user can override either way ("skip the wireframes", "show me the screens first"); update the line with their reason. Once wireframes or looks exist, the depth is moot: don't add the line, carry on from the table below.
 - **No Flows section** (older brief) and depth `full`? Add a `## Flows` section to the brief first, as in [the brief template](../bazaar-scope/brief-template.md): a `### <flow name>` heading per main flow, then 3–7 numbered steps, each naming the person by role and the screen in bold. You'll confirm them with the wireframes.
 
 Then pick up where design stands:
@@ -62,7 +62,12 @@ Go through the screens in flow order, starting with the busiest. For each, ask *
 
 Skip screens with nothing open. Each change goes into the wireframes and, **in the same turn, into the brief**: Screens, Flows, "Every item shows" and Data when a field is added. Say in one line what changed in the brief.
 
-When the user says it's all fine ("that's everything", "looks good") or nothing is left open, the content is agreed: go straight on to step 4 in the same reply. Don't ask "are you sure?".
+When the user says it's all fine ("that's everything", "yes", "looks good") or nothing is left open, the content is agreed. In that same reply, **before any look**:
+1. Apply every suggestion they agreed to, including the one in the question they just said yes to, to both the wireframes and the brief.
+2. A question they skipped or didn't answer takes the recommendation you named: put it in the wireframes and write it into the brief (under Assumptions if it fits nowhere else).
+3. Say in one line what you applied and what you assumed.
+
+Then go straight on to step 4. Don't ask "are you sure?".
 
 ## 4. Offer two or three looks
 
@@ -128,6 +133,7 @@ Say what you saved (the paths), ask one question: "Want any changes before I sta
 | Content change in the wireframes only | Update the brief in the same turn |
 | Several content questions in one reply | One question, screen by screen |
 | Asking more after "that's everything" | Content agreed: offer looks |
+| Offering looks with agreed or skipped suggestions not yet applied | Apply them (skipped ones take your recommendation) to wireframes and brief first |
 | Redrawing existing wireframes on resume | Ask the next content question |
 | Asking about palette, fonts and layout one by one | Show real looks; one question: which one |
 | Offering looks without a recommendation | Name your pick and why |

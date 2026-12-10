@@ -2,7 +2,7 @@
 
 Status: approved 2026-12-10
 Patterns used: 1 Private (the Tables list per person), 3 Link (invite to a table), 4 Group (a table's members), 5 Shared with me (finding your tables)
-Design depth: full (5 screens, 5 flows)
+Design depth: full (4 working screens, 5 flows)
 
 ## Purpose
 

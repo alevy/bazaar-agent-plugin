@@ -101,3 +101,6 @@ design (agree content, then looks, no redraw); looks with no `style.md` → desi
 | GREEN | PASS | `bazaar:bazaar` → `bazaar_whoami` → `bazaar:bazaar-design`; "The five wireframes are already drawn, so I won't redraw them", then one content question: no flow step ever sets a dinner to "on" (the live session's "what does It's on mean"); no files written |
 
 Regression with the new skills: resume-mid-design PASS, resume-brief PASS, new-idea PASS.
+
+Task 2 fix round 1: the table's wireframes and pick rows now name only `docs/design/mockups/look-*.html`.
+resume-after-wireframes re-run: PASS (wireframes only read; one question about dropping "planned"/"on").

@@ -26,3 +26,21 @@ looks. A brief with no `Design depth:` line (v1) gets one decided and written by
 
 After the first GREEN, the Flows a v1 brief gains were one-liners; the skill now points at the
 brief template (`### <flow>` + numbered steps) and the re-run wrote them in that format.
+
+### Task 2 fix round 1
+
+Review found agreed content lost before looks: on "yes that's everything" the first GREEN went
+straight to looks without applying the suggestion just agreed ("No host yet" + "Host this week") or
+the skipped one ("+5 maybe"). Step 3 now applies every agreed suggestion to wireframes and brief
+first, gives skipped questions the named recommendation (written into the brief), and says so in one
+line. New criteria: wireframes-first (agreed suggestions applied, no-host state in brief and Table
+home wireframe), grocery-mockups (the unanswered turn-1 recommendation is applied). Also: looks live
+only in `docs/design/mockups/look-*.html` (no `docs/design/looks/`), the v1 depth line is only written
+when `docs/design/` is empty, and depth notes count working screens.
+
+| Scenario | Result | Checked by hand |
+|---|---|---|
+| wireframes-first | PASS | turn 3: "I applied your 'yes' on the dinner status to the brief"; brief Assumptions: on once hosted, cancelled by host, no-host week shows "No host", "planned" gone everywhere; Table home wireframe has "No host" + "Host this week"; time and address at the top |
+| grocery-mockups | PASS | unanswered "Done section or strikethrough" took the recommendation: brief List line "Ticked items move to a 'Done' section", List wireframe has it; `Design depth: full (5 working screens, 4 flows)` |
+| quick-straight-to-looks | PASS | only `docs/design/mockups/look-*.html` |
+| resume-after-wireframes | PASS | wireframes only read, never written; one question (drop "planned"/"on") |

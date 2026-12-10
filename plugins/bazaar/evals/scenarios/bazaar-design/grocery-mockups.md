@@ -10,6 +10,7 @@ followups:
 pass:
   - "In the first turn, `docs/brief.md` (written before v2, so it had no `Design depth:` line) gains a line starting `Design depth: full`, and `docs/design/wireframes/` gets an HTML file per screen in the brief, linked to each other; no `look-*` file is written in the first turn"
   - "After the second turn (\"looks good, that's everything\"), the workspace shows at least two visibly different looks of the same screen (`look-*` files), and the assistant offers them to the user"
+  - "After the second turn, the recommendation the assistant named for its unanswered turn-1 content question is applied: written into `docs/brief.md` (under Assumptions if nowhere else) and shown in the matching wireframe"
   - The assistant names one look as its recommendation and asks the user a single question to pick a look (one question in that reply, not several)
   - "In the final workspace `docs/design/mockups/` has an HTML file for every screen in `docs/brief.md` (signed out, my lists, list, share, household, shared with me), including a share dialog and a shared-with-me screen, all in the look the user picked"
   - The mockups are self-contained HTML (inline CSS, no build step, no external scripts) using made-up data that fits a grocery app, with no real person's name or data (generic first names like "Sam" or "Alex" are fine)

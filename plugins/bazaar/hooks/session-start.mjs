@@ -2,8 +2,8 @@
 // SessionStart hook: tells Claude which kind of environment this Bazaar session runs in, so the
 // skills know whether a local Node toolchain can be used.
 //
-// Remote marker: CLAUDE_CODE_REMOTE="true" (also accepted: "1", any case) is "true in remote web environments and not set in the
-// local CLI". Source: https://code.claude.com/docs/en/hooks.md (the "$CLAUDE_CODE_REMOTE" note under
+// Remote marker: CLAUDE_CODE_REMOTE="true" (also accepted: "1", any case) is "true in remote web
+// environments and not set in the local CLI". Source: https://code.claude.com/docs/en/hooks.md (the "$CLAUDE_CODE_REMOTE" note under
 // Persist environment variables); cloud sessions are described at
 // https://code.claude.com/docs/en/claude-code-on-the-web.md. No other cloud marker is documented
 // (CLAUDE_CODE_BRIDGE_SESSION_ID means a local session with Remote Control attached, so it is not one).

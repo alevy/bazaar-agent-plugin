@@ -7,7 +7,7 @@ description: Use when a new Bazaar app idea needs working out before design or c
 
 ## Overview
 
-Turn the idea into `docs/brief.md`: what the app is for, who uses it, its screens, whose data is whose, and **every sharing action with its exact mechanism**. Design and build follow the brief, so anything left vague here gets built as a single-user app by mistake.
+Turn the idea into `docs/brief.md`: what the app is for, who uses it and how many, its screens and main flows, whose data is whose, and **every sharing action with its exact mechanism**. Design and build follow the brief, so anything left vague here gets built as a single-user app by mistake.
 
 **No code and no `apps_create` in this stage.** Talk in plain language; make the technical calls yourself and state each in one line. Pattern names ("owner-operated", "pattern 4") go in the brief's "Patterns used" line, not the chat: in the chat, describe what people can do and see.
 
@@ -26,9 +26,21 @@ Ask only what changes the data or sharing design, **one question per reply**, th
 
 **Default to a multi-user app.** Bazaar apps are for several people, each with their own private data. Assume that unless the user says only they will use it, or one person runs everything.
 
-Don't ask about names, fields, colours or wording: pick sensible defaults and list them under Assumptions in the brief. Don't ask "view or edit?" when offering both is cheap: offer both. Prefer a question with choices, and **always name the one you recommend** ("Does each person keep their own lists, or is it one list the whole family shares? I'd suggest the first."). A bare "yes" accepts your recommendation: record it under Assumptions as your default ("Assumed: …, recommended and accepted"), never as "as you asked".
+Don't ask about names, fields, colours or wording: pick sensible defaults and list them under Assumptions in the brief. Don't ask "view or edit?" when offering both is cheap: offer both. Ask the question once, at the end of the reply (not a bold heading plus a rephrased repeat). Prefer a question with choices, and **always name the one you recommend** ("Does each person keep their own lists, or is it one list the whole family shares? I'd suggest the first."). A bare "yes" accepts your recommendation: record it under Assumptions as your default ("Assumed: …, recommended and accepted"), never as "as you asked".
 
-As soon as purpose, users and whose-data are clear, **stop asking** and go to step 2, even after one reply, or none if the request already said it all. A plain "yes" to a proposal is a yes to that proposal.
+As soon as purpose, users and whose-data are clear, **stop asking about them** and go to step 1b, even after one reply, or none if the request already said it all. A plain "yes" to a proposal is a yes to that proposal.
+
+## 1b. Scale, key facts and main flows
+
+Data and sharing don't tell design what goes on each screen. Before writing the brief, still **one question per reply**:
+
+1. **Scale.** Ask "Roughly how many people take part in one <dinner / table / event>?" (naming your guess) only when the answer changes a screen people share: a list of who's in, who's coming, who brings what. 5 people fit as names in a row; 30 need counts, groups or a scrolling list. When only the owner sees the totals (a form, a sign-up the owner reads through Claude) or each person sees only their own things, don't ask: write your guess under Assumptions. The scale question is the whole reply's only question: **don't tack on** "and do people answer one by one or as a household?" (nor a "tell me if…" invitation). **Listen for units** in the answer instead: "5 families" means people answer per household, so the data and flows say so (a household answers once, any member can change it).
+2. **Key facts.** Which details must every item show to be usable (for an event: date, time, address, host)? Don't ask a separate question: propose them in the scale question's reply or the brief ("Each dinner will show the time, address and host"), and list them under Screens.
+3. **Main flows.** A flow is a short story: who does what, in what order, and what others then see ("a host claims a week", "a household RSVPs", "someone signs up to bring a dish", "someone asks the group something"). Find the 1–5 that make up the app; **each job the user named in the request** ("who's hosting, who's coming, what's to eat") gets a flow of its own, not a side note in another flow. Ask about one only when its order or its person is genuinely unclear (one per reply, with your recommendation); otherwise write it into the brief and let the user check it there. Free-form talk ("should we do a movie?") is a flow too: a group that plans something together needs somewhere to chat about it, so propose comments on each item unless the user says no.
+
+Skip what the request or earlier answers already settle. A simple app (one form, one list) needs no question here at all: after a "yes" to your step 1 recommendation, write the brief in that same reply. Steps 1 and 1b together ask **at most three questions**; default the rest under Assumptions.
+
+**Design depth.** At most 2 screens and 1 main flow → `quick` (design goes straight to looks). Count the screens people work in: not Signed out (every app has it), and not a thank-you that is only a message on the form. Anything bigger → `full` (wireframes first). If the user asks for it ("just show me a look", "I want to see the screens first"), use what they asked and say so under Assumptions.
 
 ## 2. Map every user action to a pattern
 
@@ -67,10 +79,11 @@ Then:
 
 ## 4. Write the brief and get an OK
 
-When step 1 is done, in the same reply:
+When steps 1 and 1b are done, in the same reply:
 
-1. Write `docs/brief.md` from [brief-template.md](brief-template.md), Status: draft. Keep every section: Purpose; Who uses it; Screens; Data (collections and the owner of each); Sharing actions → mechanism; Owner tasks handled in Claude (write "None" if empty); Out of scope; Assumptions.
-2. In the chat, summarize it in plain words in a few short lines: what it does, who can see what, each way of sharing and what the other person gets, what the owner asks Claude to do, and what's left out.
+1. Write `docs/brief.md` from [brief-template.md](brief-template.md), Status: draft, with the `Design depth:` line. Keep every section: Purpose; Who uses it (with scale); Screens; Flows; Data (collections and the owner of each); Sharing actions → mechanism; Owner tasks handled in Claude (write "None" if empty); Out of scope; Assumptions.
+   - **Flows:** each flow is 3–7 numbered steps (fewer than 3 means it's part of another flow; merge it). **Every step** names the person by role and the **screen** it happens on, in bold, and every such screen is in Screens; add it there or fix the step. Owner chores done through Claude are not flow steps; they go under Owner tasks.
+2. In the chat, summarize it in plain words in a few short lines: what it does, who can see what, the main flows (one line each), each way of sharing and what the other person gets, what the owner asks Claude to do, and what's left out.
 3. Ask one question: "Does this look right?"
 
 On a yes: set Status to approved with today's date and say design is next, then use `bazaar-design` (`bazaar:bazaar-design`); if it isn't available, read the brief, propose two or three looks for the key screens and ask one question: which one? On changes: update the brief and ask again. Don't move to design without the OK.
@@ -86,3 +99,9 @@ On a yes: set Status to approved with today's date and say design is next, then 
 | An admin screen for an owner who edits once a week | Owner tasks handled in Claude |
 | "Anyone, no login" promised | `ANY` = signed-in users; say a Bazaar login is needed |
 | Writing code or creating the Bazaar app now | that's `bazaar-build`, after design |
+| Brief with screens but no idea how many people or what each item must show | ask scale; propose key facts (time, address, host) |
+| "How many people? And do households answer once?" | two questions; ask the number only and read units from the answer |
+| Flows left for design to discover | Flows section: 3–7 steps each, every screen in Screens |
+| A flow step on a screen that isn't listed | add the screen to Screens, or change the step |
+| A 2-step flow ("write a comment; others see it") | add the next step (they reply, the writer sees it), or merge it into another flow |
+| A job from the request folded into another flow ("optionally a dish" inside RSVP) | its own flow |

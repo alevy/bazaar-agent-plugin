@@ -2,6 +2,7 @@
 
 Status: draft | approved <date>
 Patterns used: <numbers and names from sharing-patterns.md, e.g. "1 Private, 2 Specific people, 4 Group, 5 Shared with me">
+Design depth: <quick | full> (<why: e.g. "2 screens, 1 flow" or "5 screens, 4 flows"; or "user asked for …">)
 
 ## Purpose
 
@@ -14,6 +15,8 @@ Patterns used: <numbers and names from sharing-patterns.md, e.g. "1 Private, 2 S
 | <e.g. Anyone who signs up> | <make their own lists, share them> | yes |
 | <e.g. Aaron (owner)> | <nothing in the app; asks Claude> | yes |
 
+Scale: <how many take part in one item, in the user's words, e.g. "5 or 6 families, 10-30 people including kids". Write "one person" for a single-user app.>
+
 ## Screens
 
 One line each. Only screens people actually use; owner chores go in "Owner tasks handled in Claude".
@@ -21,6 +24,18 @@ One line each. Only screens people actually use; owner chores go in "Owner tasks
 - **Signed out**: what the app is, and a Log in button.
 - **<Screen>**: <what's on it and what you can do there>.
 - **Shared with me**: <if anyone can receive shares; otherwise delete this line>.
+
+Every item shows: <the key facts each item needs to be usable, e.g. "date, time, address, host">.
+
+## Flows
+
+The main things people do, as short stories: who does what, in what order, and what others then see. Each flow is 3–7 numbered steps naming the person (by role) and the screen. Every screen named here is in Screens.
+
+### <Flow name, e.g. A host claims a week>
+
+1. <Role> opens **<Screen>** and <does what>.
+2. <Role> <does what> on **<Screen>**.
+3. <Who else> sees <what changed> on **<Screen>**.
 
 ## Data
 

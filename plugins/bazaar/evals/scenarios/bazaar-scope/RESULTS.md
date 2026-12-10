@@ -64,3 +64,37 @@ evidence on two rows; it passed on re-run.
 | grocery | FAIL (mockup HTML; one judge-misread row) | PASS |
 | rsvp-public | FAIL (mockup HTML) | PASS |
 | tock-experiment | FAIL (judge misread) | PASS |
+
+## v2 Task 1: flows, scale and design depth
+
+New scenarios `family-dinner.md` (the author's live prompt, verbatim) and `rsvp-quick.md`. Beyond the
+plan's criteria: family-dinner also checks that every flow has 3–7 steps and that each bold screen in
+a step is in Screens, and that no app code is written; rsvp-quick also checks for no app code.
+
+### RED (`--without-skill bazaar-scope`)
+
+| Scenario | Verdict | What failed |
+|---|---|---|
+| family-dinner | FAIL | no `docs/brief.md` after 4 turns (so Flows, scale-in-brief, `Design depth: full` fail); kept asking one-by-one design questions (hosting rotation, RSVP style) |
+| rsvp-quick | FAIL | no brief; no `Design depth: quick`; no Flows section |
+
+### GREEN
+
+| Scenario | Round 1 | Round 2 | Final skill |
+|---|---|---|---|
+| family-dinner | FAIL: scale question also asked "or does a household answer once?" | PASS (judge missed the same two-question reply) | FAIL ×2 / PASS ×2 while tightening (see below), then PASS |
+| rsvp-quick | FAIL: asked a scale question after "yes", so no brief | PASS | PASS |
+| grocery | PASS | PASS | PASS (one earlier run: judge marked the sections row FAIL while its own evidence said "all present") |
+| tock-experiment | FAIL: scale question after "yes", no brief | PASS | PASS |
+| rsvp-public | FAIL: scale question after "yes", no brief | PASS | PASS |
+| no-build-intent | PASS | PASS | PASS |
+
+Changes between rounds:
+1. Scale is asked only when it changes a screen people share (who's in, who's coming, who brings what); otherwise the guess goes under Assumptions. After a "yes" to the step 1 recommendation, a simple app goes straight to the brief. Steps 1 and 1b ask at most three questions in all.
+2. Flows: under 3 steps means merge or add the next step; every step names its screen in bold; owner chores through Claude are not flow steps. Signed out and an in-place thank-you don't count toward the 2-screen `quick` limit (otherwise every RSVP form would be `full`).
+3. The scale question is the reply's only question (no "and do households answer once?"); units are read from the answer. Each job the user named in the request gets its own flow (a run folded dishes into RSVP). A choice question is asked once, at the end of the reply.
+
+Judge noise seen in this task: three rows marked FAIL whose own evidence said the criterion held
+(grocery sections, family-dinner `Design depth: full`, family-dinner flow steps); one row marked
+PASS whose evidence listed two questions. Every final-row verdict above was checked against the
+transcript and brief by hand.

@@ -24,7 +24,7 @@ export const isYou = (name: string) => slug(name) === YOU;
 /** The slug, or a plain error if the name has no usable letters. */
 export function requireSlug(name: string): string {
   const s = slug(name);
-  if (!s) throw new BazaarToolError("bad_request", `"${name}" needs at least one letter or digit (a-z, 0-9) to make an address`);
+  if (!s) throw new BazaarToolError("local", `"${name}" needs at least one letter or digit (a-z, 0-9) to make an address`);
   return s;
 }
 

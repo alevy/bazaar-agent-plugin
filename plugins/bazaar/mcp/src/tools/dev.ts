@@ -52,7 +52,7 @@ export function setEnv(current: string | undefined, values: Record<string, strin
   for (const l of lines) {
     const m = /^\s*(export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(l);
     const key = m?.[2];
-    if (key && key in values) {
+    if (key && Object.hasOwn(values, key)) {
       if (done.has(key)) continue;
       done.add(key);
       left.delete(key);

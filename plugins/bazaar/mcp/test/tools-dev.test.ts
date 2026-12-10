@@ -268,7 +268,7 @@ describe("dev tools", () => {
     const r = await call("collection_query", { appId, collection: "dinners" });
     expect(r.isError).toBe(true);
     expect(r.text).toContain(RESET_MESSAGE);
-    await expect(dev.dashboard()).rejects.toMatchObject({ kind: "bad_request", detail: RESET_MESSAGE });
+    await expect(dev.dashboard()).rejects.toMatchObject({ kind: "local", detail: RESET_MESSAGE });
     expect((await call("dev_as", { person: "Dana" })).text).toContain(RESET_MESSAGE);
 
     // dev_start again: a fresh copy, and it says so.

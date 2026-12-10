@@ -14,6 +14,13 @@ const EXPECTED = [
   "links_list", "permissions_grant", "permissions_list", "permissions_revoke",
 ];
 
+const DEV_EXPECTED = [
+  "bazaar_whoami", "collection_delete", "collection_export", "collection_get", "collection_insert_many",
+  "collection_query", "collection_update", "collections_list", "dev_as", "dev_people_add", "dev_start", "dev_stop",
+  "granted_list", "groups_add_member", "groups_create", "groups_list", "groups_remove_member", "links_create",
+  "links_delete", "links_list", "permissions_grant", "permissions_list", "permissions_revoke",
+];
+
 // Anchor on this file, not process.cwd(), so the test works from any directory.
 const pkgDir = join(import.meta.dirname, "..");
 
@@ -28,7 +35,7 @@ it("bundled server lists all tools over stdio with clean stderr", async () => {
   const transport = new StdioClientTransport({
     command: "node",
     args: [join(pkgDir, "dist", "server.js")],
-    env: { ...(process.env as Record<string, string>), XDG_CONFIG_HOME: cfg },
+    env: { ...(process.env as Record<string, string>), XDG_CONFIG_HOME: cfg, BAZAAR_DEV: "" },
     stderr: "pipe",
   });
   let err = "";
@@ -42,4 +49,31 @@ it("bundled server lists all tools over stdio with clean stderr", async () => {
     await client.close();
   }
   expect(err).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}|Bearer |token=/i);
+});
+
+it("BAZAAR_DEV=1 serves only the test copy tools, each labelled", async () => {
+  const transport = new StdioClientTransport({
+    command: "node",
+    args: [join(pkgDir, "dist", "server.js")],
+    env: { ...(process.env as Record<string, string>), XDG_CONFIG_HOME: cfg, BAZAAR_DEV: "1" },
+    cwd: cfg,
+    stderr: "pipe",
+  });
+  const client = new Client({ name: "stdio-test", version: "0" });
+  try {
+    await client.connect(transport);
+    expect(client.getServerVersion()?.name).toBe("bazaar-dev");
+    const { tools } = await client.listTools();
+    const names = tools.map((t) => t.name);
+    expect(names.sort()).toEqual([...DEV_EXPECTED].sort());
+    expect(names.some((n) => n.startsWith("apps_"))).toBe(false);
+    expect(names).not.toContain("bazaar_connect");
+    for (const t of tools) expect(t.description).toMatch(/^Test copy \(local mock\): /);
+    // Not started: says so plainly, and never touches real credentials.
+    const r = (await client.callTool({ name: "bazaar_whoami", arguments: {} })) as { isError?: boolean; content: { text: string }[] };
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toBe("The test copy isn't running yet. Run dev_start first.");
+  } finally {
+    await client.close();
+  }
 });

@@ -119,7 +119,7 @@ export class DevMockProvider implements AuthProvider {
 
   private requireMock(): MockProcess {
     if (this.mock) return this.mock;
-    throw new BazaarToolError("bad_request", this.reset ? RESET_MESSAGE : NOT_STARTED_MESSAGE);
+    throw new BazaarToolError("local", this.reset ? RESET_MESSAGE : NOT_STARTED_MESSAGE);
   }
 
   state(): DevState {
@@ -210,7 +210,7 @@ export class DevMockProvider implements AuthProvider {
       devPort,
     );
     await this.registerAddresses(mock, this.people.flatMap((p) => addresses[p.name]!));
-    if (this.mock !== mock) throw new BazaarToolError("bad_request", RESET_MESSAGE);
+    if (this.mock !== mock) throw new BazaarToolError("local", RESET_MESSAGE);
     for (const p of this.people) p.addresses = addresses[p.name]!;
     this.devPort = devPort;
     this.sessions.clear();
@@ -231,7 +231,7 @@ export class DevMockProvider implements AuthProvider {
       const added: Person[] = [];
       for (const n of fresh) added.push(await this.login(mock.url, n, addresses[n]!));
       await this.registerAddresses(mock, added.flatMap((p) => p.addresses));
-      if (this.mock !== mock) throw new BazaarToolError("bad_request", RESET_MESSAGE);
+      if (this.mock !== mock) throw new BazaarToolError("local", RESET_MESSAGE);
       this.people = [...this.people, ...added];
       return this.state();
     });
@@ -248,7 +248,7 @@ export class DevMockProvider implements AuthProvider {
     const p = this.find(person);
     if (!p) {
       throw new BazaarToolError(
-        "bad_request",
+        "local",
         `there's no test person called "${person}"; the test people are ${this.people.map((x) => x.name).join(", ")}`,
       );
     }
@@ -327,7 +327,7 @@ export class DevMockProvider implements AuthProvider {
     const mock = this.mock!;
     const s = await new DashboardClient(mock.url, p.token).authorizeApp(appId, p.addresses[0]!);
     // The mock may have gone away while we were authorizing.
-    if (this.mock !== mock) throw new BazaarToolError("bad_request", RESET_MESSAGE);
+    if (this.mock !== mock) throw new BazaarToolError("local", RESET_MESSAGE);
     const session = { token: s.token, dataUri: s.dataUri };
     this.sessions.set(p.name, session);
     return session;

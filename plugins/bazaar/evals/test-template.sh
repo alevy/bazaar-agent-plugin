@@ -25,6 +25,7 @@ cleanup() {
   rm -rf "$WORK"
 }
 trap cleanup EXIT
+trap 'exit 143' TERM INT HUP
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ok() { echo "ok: $*"; }
 
@@ -131,8 +132,10 @@ if [ "$BROWSER" = 1 ]; then
     (cd "$WORK/pw" && npx --no-install playwright-core install chromium) \
       || fail "no Chrome or Chromium found, and Playwright's Chromium could not be downloaded"
   fi
-  CHROME="$CHROME" PW_DIR="$WORK/pw" node "$HERE/lib/browser-login.mjs" "$DEV_PORT" \
-    || fail "two-person browser login check (browser: ${CHROME:-Playwright Chromium})"
+  # Own process group (setsid), tracked in PIDS, so cleanup also kills Chrome if this script is killed.
+  CHROME="$CHROME" PW_DIR="$WORK/pw" setsid node "$HERE/lib/browser-login.mjs" "$DEV_PORT" &
+  BROWSER_PID=$!; PIDS+=($BROWSER_PID)
+  wait "$BROWSER_PID" || fail "two-person browser login check (browser: ${CHROME:-Playwright Chromium})"
   ok "browser: you@example.com at localhost and dana@example.com at dana.localhost stay separate in one browser"
 fi
 

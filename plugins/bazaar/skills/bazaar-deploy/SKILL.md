@@ -22,49 +22,59 @@ Talk in plain language. Make the technical calls yourself and say each in one li
    - `gh` reports not logged in: ask the user to type `! gh auth login` in this chat box (the `!` runs it on their computer), then pick "GitHub.com" and "Login with a web browser". Wait for them. **Never ask for a GitHub password or token, and never run the login yourself with a token.**
    - `gh: command not found`: GitHub's command-line tool isn't installed, so `gh auth login` can't work yet. Explain that publishing needs a one-time install from https://cli.github.com (on a Mac with Homebrew: `brew install gh`), then the login above. Stop here until it's done.
    - Cloud session (no browser on this machine): say that publishing works best from the Claude desktop app or a local Claude Code session. Try anyway if `gh` is logged in.
-4. **Existing remote?** Run `git remote -v` and `git status`. If `origin` points at `github.com/<owner>/<repo>`, use that name, and check `gh repo view <owner>/<repo> --json visibility`:
-   - It exists: reuse it. The question in step 1 is then about pushing and turning on Pages, and you state its current visibility.
-   - Not found: the remote was set up but the repo was never created. Create it under that name in step 2.
+4. **Git and remote.** Run `git status --short` and `git remote -v`.
+   - Not a git repo yet: fine. You'll run `git init -b main` after the yes.
+   - No `origin`: you'll create a new repo.
+   - `origin` is `github.com/<owner>/<repo>` with the user's own login as owner: check `gh repo view <owner>/<repo> --json visibility`. If it exists, reuse it and state its visibility in the question. If it's "not found", the remote was set up but the repo was never created, so create it under that name.
+   - `origin` belongs to someone else (for example a cloned template): don't push there. Offer a new repo under the user's account in the question.
+   - If the repo to reuse is **private**, do the free-plan check below before asking.
 5. **Pick the repo name.** Use `package.json` `name`, or the app's name in lowercase with hyphens. Exception: a repo named `<owner>.github.io` is the user's personal site and is served at the root (see "User site" below).
+6. **The Pages URL** is `https://<owner>.github.io/<repo>/`: owner in lowercase, repo exactly as named, **always with the trailing slash**. The app builds its login return address as `window.location.origin + import.meta.env.BASE_URL`, which on Pages is exactly that string. Without the slash, or with a different case, Bazaar refuses the login. You know it now, before anything exists.
+
+**Private and the free plan.** Whenever the repo will be private (chosen or reused), check `gh api user --jq .plan.name`. If it's `free`, say Pages won't work on a private repo with this plan, and offer public, or upgrading first.
 
 ## 1. Ask once, then stop
 
 Say in one message:
-- what will happen: a new GitHub repo `<owner>/<repo>`, the code pushed to it, and GitHub Pages switched on. The app will then be at `https://<owner>.github.io/<repo>/`.
+- what will happen: a new GitHub repo `<owner>/<repo>` (or the existing one), the code pushed to it, and GitHub Pages switched on. The app will then be at the Pages URL.
 - **what becomes public:** the website is public on the internet either way. Anyone with the link can open it, but they must log in to Bazaar to see any data, and they only see what has been shared with them. A **public** repo also lets anyone read the code. A **private** repo keeps the code hidden, but **GitHub Pages on a private repo needs a paid GitHub plan** (Pro, Team or Enterprise).
 - your recommendation (public, unless the code holds something they don't want seen; there are no passwords in it).
 - one question: **"Public or private, and shall I go ahead?"**
 
 Then **stop and wait**. Don't create, push or enable anything in this reply.
 
-If the answer isn't a clear yes (for example "hmm, let me think about it"), don't publish. Say nothing has been created or pushed, repeat in a line what would become public, and say they can come back with "go ahead" whenever they're ready.
-
-If they pick private, check `gh api user --jq .plan.name`. If it says `free`, tell them Pages won't work on a private repo with this plan and ask again: public, or upgrade first.
+What counts as a yes:
+- **Yes:** the visibility and a go-ahead together ("public is fine, go ahead", "private, yes do it"), or a plain "yes, go ahead" when only one option was left open.
+- **Not yet:** a bare visibility answer ("private"). Confirm once: "Private it is. Shall I go ahead?"
+- **No for now:** anything unclear, e.g. "hmm, let me think about it". Don't publish. Say nothing has been created or pushed, repeat in a line what would become public, and say they can come back with "go ahead" whenever they're ready.
 
 ## 2. After the yes
 
 Say each step in one line as you go. Run `git`, `gh` and `curl` as separate commands, not chained with other tools. If one command is refused by a permission setting, that refusal is about that command only: do the step another way (a file tool instead of a shell command) and continue. Stop only if `git` or `gh` itself is refused; then give the user the remaining commands to run with `!`.
 
+Everything goes into **one commit and one push**, so there is exactly one deploy to wait for.
+
 1. **Workflow file.** Read `pages.yml` from this skill's folder with the Read tool and create `.github/workflows/pages.yml` with the Write tool, unchanged (Write makes the folders; don't use `mkdir` or `cp`). For a user site, change its `BASE_PATH` line (below).
-2. **Commit** everything outstanding with a plain message, e.g. `git add -A && git commit -m "Publish with GitHub Pages"`. The workflow deploys from `main`. If the branch has another name, rename it with `git branch -M main`.
-3. **Repo and push.**
-   - No remote yet: `gh repo create <repo> --public --source=. --remote=origin --push` (or `--private`).
-   - `origin` set, repo not on GitHub yet: `gh repo create <owner>/<repo> --public` (no `--source`), then `git push origin main`.
-   - `origin` set and the repo exists: `git push origin main`.
-   - If `git remote add` fails with "could not lock config file", or the push can't reach github.com, the session is sandboxed. Ask the user to type the command themselves with `!` in front (e.g. `! git push origin main`), then carry on.
-4. **Turn on Pages** with GitHub Actions as the source:
-   `gh api -X POST repos/<owner>/<repo>/pages -f build_type=workflow`
-   A **409** ("already enabled") is fine: Pages is on already. Continue.
-5. **The Pages URL.** It is `https://<owner>.github.io/<repo>/`. Use the owner in lowercase, the repo exactly as named, and **always the trailing slash**. The app builds its login return address as `window.location.origin + import.meta.env.BASE_URL`, which on Pages is exactly that string. Without the slash, or with a different case, Bazaar refuses the login. If the Pages API returned an `html_url` (for example a custom domain), use that instead, with a trailing slash.
-6. **Register it with Bazaar.** Make one `apps_update` call on the `appId` from `bazaar.json` with:
+2. **Register the Pages URL with Bazaar.** Make one `apps_update` call on the `appId` from `bazaar.json` with:
    - `addRedirectUris: ["<Pages URL>"]`, so login works on the live site. Keep `http://localhost:5173` so local testing still works.
    - `url: "<Pages URL>"`, because share links send people to the app's `url`. If it still says localhost, people who open a share link land on a page that doesn't exist.
 
    Check that the result lists the Pages URL.
-7. **Save it locally.** Set `"pagesUrl": "<Pages URL>"` in `bazaar.json`, commit, and push. This push also starts a new deploy, which is fine.
-8. **Wait for the deploy.** Get the latest run id with `gh run list --workflow pages.yml --limit 1 --json databaseId --jq '.[0].databaseId'`, then run `gh run watch <id> --exit-status`. Tell the user it usually takes one to three minutes. If the run fails, read `gh run view <id> --log-failed`, explain it in plain words, fix it, commit and push again.
-9. **Check the site.** Run `curl -s -o /dev/null -w '%{http_code}' <Pages URL>`. It should print `200`. A 404 just after the first deploy usually means GitHub is still publishing it, so wait about 30 seconds and try again, up to about 3 minutes.
-10. **Hand over.** Give the link and ask the user to **open it and log in** to check that login works on the live site. Summarize in plain words:
+3. **Save it locally.** Set `"pagesUrl": "<Pages URL>"` in `bazaar.json`.
+4. **Commit.** If it isn't a git repo yet, run `git init -b main`. Run `git status --short` and look at what would go public. If anything is unexpected, such as `.env` files, keys, credentials, exports of real data or big binaries, name it, leave it out (add it to `.gitignore`) and mention it. Then `git add` the app's files and commit with a plain message ("Publish with GitHub Pages"). The workflow deploys from `main`. If the branch has another name, run `git branch -M main`.
+5. **Create the repo, turn on Pages, then push.** Pages goes on before the push, so the first run can deploy.
+   - Create, without pushing:
+     - No remote yet: `gh repo create <repo> --public --source=. --remote=origin` (or `--private`).
+     - `origin` set but the repo doesn't exist: `gh repo create <owner>/<repo> --public` (no `--source`).
+     - Existing repo: skip this step.
+   - Pages with GitHub Actions as the source: `gh api -X POST repos/<owner>/<repo>/pages -f build_type=workflow`. A **409** ("already enabled") is fine.
+   - Push: `git push origin main`.
+   - If `git remote add` fails with "could not lock config file", or the push can't reach github.com, the session is sandboxed. Ask the user to type the command themselves with `!` in front (e.g. `! git push origin main`), then carry on.
+6. **Wait for this commit's deploy.** Get the commit with `git rev-parse HEAD`. Then find its run: `gh run list --workflow pages.yml --commit <sha> --limit 1 --json databaseId --jq '.[0].databaseId'`. It can take a few seconds to appear, so if it prints nothing or `null`, wait 5 seconds and try again, up to about 6 times. Then run `gh run watch <id> --exit-status` and tell the user it usually takes one to three minutes.
+   - Always watch the run for the commit you just pushed. An older run marked **cancelled** is normal (a newer push replaced it) and is not a failure.
+   - If *this* run fails, read `gh run view <id> --log-failed`, explain it in plain words, fix it, commit and push (the yes they gave covers fixes to this deploy), and watch the new commit's run.
+7. **Check the site.** Run `curl -s -o /dev/null -w '%{http_code}' <Pages URL>`. It should print `200`. A 404 just after the first deploy usually means GitHub is still publishing, so wait about 30 seconds and try again, up to about 3 minutes.
+8. **Hand over.** Give the link and ask the user to **open it and log in** to check that login works on the live site. Summarize in plain words:
     - repo `<owner>/<repo>` (public or private), and that every future push to `main` updates the site
     - the site is public, the data stays behind Bazaar login
     - the Bazaar app now accepts logins from the live address, and share links point there
@@ -91,3 +101,5 @@ Changes go online with a push to `main`, and pushing needs the user's yes like b
 | "Pages URL without the trailing slash looks cleaner" | Login compares exactly. Use `https://<owner>.github.io/<repo>/`. |
 | "Redirect URI added, done" | Also set the app `url`, or share links point at localhost. |
 | "I'll ask for a GitHub token to save them a step" | Never. They run `! gh auth login`. |
+| "The latest run says cancelled, the deploy failed" | Watch the run for the commit you pushed (`--commit <sha>`). A cancelled older run is normal. |
+| "They said 'private', that's the go-ahead" | That answers one question. Confirm the go-ahead once. |

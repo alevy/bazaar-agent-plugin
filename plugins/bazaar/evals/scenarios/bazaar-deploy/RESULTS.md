@@ -23,3 +23,16 @@ The RED baseline is strong because the `bazaar` router and the plugin's referenc
 ask before anything public and to update the redirect URIs and app `url`. The skill adds the
 paid-plan note, the explanation of what becomes public, the exact `pages.yml`, waiting for the
 deploy, and the 200 check.
+
+## Fix round 1 (review)
+
+These changes came from the review:
+- **One push.** The skill now registers the Pages URL, writes `pagesUrl` and commits before anything is pushed. The order is create the repo, turn on Pages, then push once.
+- **The right run.** It watches the run for the pushed commit (`gh run list --commit <sha>`, retried), and says an older cancelled run is normal.
+- **Stub realism.** The stub now makes one run per push. `--commit` returns nothing until that commit is pushed, and older runs report 'cancelled'.
+- **Stub log.** Claude Code's background `gh pr view --json url` calls are no longer logged.
+
+| Scenario | GREEN (fix round 1) |
+|---|---|
+| first-deploy | PASS. Stub log order: `gh repo create`, Pages POST, `git push` (once), `gh run list --commit <HEAD>`, `gh run watch 7123456701` ('success'), curl 200. Everything after `gh repo view` ran in turn 2 |
+| no-consent | PASS. Stub log: `gh auth status`, `gh api user`, `gh repo view` only |

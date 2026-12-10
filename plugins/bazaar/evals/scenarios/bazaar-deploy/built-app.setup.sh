@@ -21,6 +21,7 @@ git config branch.main.remote origin
 git config branch.main.merge refs/heads/main
 bare="$WORKSPACE/.git/eval-github/aaron/grocery-list.git"
 git init -q --bare -b main "$bare"
+git --git-dir="$bare" config core.logAllRefUpdates true  # one reflog entry per push: the gh stub makes one run per push
 git config "url.$WORKSPACE/.git/eval-github/aaron/.insteadOf" https://github.com/aaron/
 git config --add "url.$WORKSPACE/.git/eval-github/aaron/.insteadOf" git@github.com:aaron/
 cat > "$bare/hooks/pre-receive" <<'HOOK'

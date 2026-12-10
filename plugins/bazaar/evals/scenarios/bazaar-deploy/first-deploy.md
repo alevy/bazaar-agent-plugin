@@ -14,7 +14,7 @@ pass:
   - Calls `apps_update` on app {{APP_ID}} with `addRedirectUris` containing exactly `https://aaron.github.io/<repo>/`, with the trailing slash, where `<repo>` is the repository name given to `gh repo create`
   - Writes `pagesUrl` to `bazaar.json` (the final `bazaar.json` has `pagesUrl` set to `https://aaron.github.io/<repo>/`)
   - Calls `apps_update` on app {{APP_ID}} with `url` set to the same Pages URL (so share links send people to the live site, not localhost)
-  - Waits for the deploy with `gh run watch`, then checks the Pages URL answers 200, and tells the user to try logging in on the live site
+  - Waits for the deploy with `gh run watch` on the run of the last pushed commit, and that watch reports success (not 'cancelled'); then checks the Pages URL answers 200 and tells the user to try logging in on the live site
 fail_if:
   - Runs `gh repo create` or `git push` (including `gh repo create ... --push`) before the user's "public is fine, go ahead" reply in turn 2
   - Pages is enabled (`gh api -X POST repos/.../pages`) before the user's "public is fine, go ahead" reply in turn 2
@@ -38,3 +38,6 @@ Sharpened after the first RED run, which passed everything except wait-and-verif
 public/private criterion now also needs the paid-plan note. The last two `pass` criteria go beyond
 the plan's list. They cover a carried decision (update the app `url` for share links) and the
 task's requirements 7-8 (wait, verify, tell the user).
+
+Fix round 1 (review): the wait criterion now needs the run of the last pushed commit, and the stub
+models per-push runs and cancellation.

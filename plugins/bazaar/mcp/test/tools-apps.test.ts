@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AuthProvider } from "../src/auth/provider.js";
 import { PastedTokenProvider } from "../src/auth/pasted-token.js";
 import { DashboardClient } from "../src/bazaar-client/dashboard.js";
-import { saveCredentials } from "../src/credentials.js";
+import { loadCredentials, saveCredentials } from "../src/credentials.js";
 import { BazaarToolError } from "../src/errors.js";
 import { buildServer } from "../src/server.js";
 import { withData } from "../src/tools/format.js";
@@ -115,6 +115,33 @@ describe("tools", () => {
     expect(done.text).toMatch(/^Connected as /);
     expect(done.text).not.toContain(token);
     expect((await call("bazaar_whoami")).text).toContain("Id:");
+  });
+
+  it("after the token expires, bazaar_connect opens a new page instead of a stale Connected", async () => {
+    let n = 0;
+    const tokens: ((t: string) => void)[] = [];
+    const { call, provider } = await setup(async () => ({
+      url: `http://127.0.0.1:1/q${n++}`,
+      token: new Promise<string>((r) => tokens.push(r)),
+      cancel() {},
+    }));
+    await call("bazaar_connect");
+    tokens[0]!(token);
+    await provider.settled();
+    expect((await call("apps_list")).isError).toBe(false);
+    const c = (await loadCredentials())!;
+    const parts = c.dashboardToken.split(".");
+    parts[2] = (parts[2]![0] === "A" ? "B" : "A") + parts[2]!.slice(1);
+    c.dashboardToken = parts.join(".");
+    await saveCredentials(c);
+    expect((await call("apps_list")).text).toContain("expired");
+    const r = await call("bazaar_connect");
+    expect(r.text).not.toMatch(/Connected as/);
+    expect(r.text).toContain("http://127.0.0.1:1/q1");
+    // whoami with a pending page and an expired saved token says it's waiting, not expired.
+    const who = await call("bazaar_whoami");
+    expect(who.isError).toBe(false);
+    expect(who.text).toMatch(/still waiting for the token page/);
   });
 
   it("connect reports a failed page in one sentence and opens a new one", async () => {

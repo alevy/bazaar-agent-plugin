@@ -20,7 +20,7 @@ function failureMessage(e: unknown): string {
 }
 
 export class PastedTokenProvider implements AuthProvider {
-  private pending?: { url?: string; ready: Promise<string>; done: Promise<void>; cancel?: () => void };
+  private pending?: { url?: string; checking?: boolean; ready: Promise<string>; done: Promise<void>; cancel?: () => void };
   private outcome?: Outcome;
 
   constructor(private opts: { startCapture: () => Promise<TokenCapture> }) {}
@@ -46,12 +46,23 @@ export class PastedTokenProvider implements AuthProvider {
   }
 
   async startConnect(): Promise<ConnectState> {
-    if (this.pending) return { status: "pending", url: await this.pending.ready, started: false };
+    if (this.pending) {
+      if (this.pending.checking) return { status: "checking" };
+      return { status: "pending", url: await this.pending.ready, started: false };
+    }
+    // An outcome is reported at most once.
     const last = this.outcome;
     this.outcome = undefined;
-    if (last?.ok) return { status: "connected", me: last.me };
+    if (last?.ok) {
+      // The success may be stale (the token can expire before anyone asks), so check the saved credentials.
+      try {
+        return { status: "connected", me: await (await this.dashboard()).me() };
+      } catch (e) {
+        if (!(e instanceof BazaarToolError && (e.kind === "expired" || e.kind === "not_connected"))) throw e;
+      }
+    }
     const url = await this.beginCapture();
-    return last ? { status: "failed", message: last.message, url } : { status: "pending", url, started: true };
+    return last && !last.ok ? { status: "failed", message: last.message, url } : { status: "pending", url, started: true };
   }
 
   pendingConnectUrl(): string | undefined {
@@ -73,7 +84,10 @@ export class PastedTokenProvider implements AuthProvider {
           pending.cancel = c.cancel;
           return c.token;
         })
-        .then((token) => this.connectWithToken(token))
+        .then((token) => {
+          pending.checking = true;
+          return this.connectWithToken(token);
+        })
         .then(
           (me) => void (this.outcome = { ok: true, me }),
           (e) => void (this.outcome = { ok: false, message: failureMessage(e) }),

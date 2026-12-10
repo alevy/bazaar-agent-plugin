@@ -214,4 +214,36 @@ describe("PastedTokenProvider two-phase connect", () => {
     await p.disconnect();
     expect(pages[0]!.cancelled).toBe(true);
   });
+
+  it("a stale success is not reported after the saved token expires: a new page opens", async () => {
+    const { pages, startCapture } = fakePages();
+    const p = new PastedTokenProvider({ startCapture });
+    await p.startConnect();
+    pages[0]!.deliver(good);
+    await p.settled();
+    // Other tools run; the success is never reported. Then the token expires.
+    const { saveCredentials } = await import("../src/credentials.js");
+    const c = (await loadCredentials())!;
+    c.dashboardToken = corrupt(c.dashboardToken);
+    await saveCredentials(c);
+    const r = await p.startConnect();
+    expect(r).toEqual({ status: "pending", url: pages[1]!.url, started: true });
+    expect(startCapture).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports checking while the pasted token is being validated", async () => {
+    const { pages, startCapture } = fakePages();
+    const p = new PastedTokenProvider({ startCapture });
+    await p.startConnect();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const real = p.connectWithToken.bind(p);
+    vi.spyOn(p, "connectWithToken").mockImplementation(async (t) => (await gate, real(t)));
+    pages[0]!.deliver(good);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(await p.startConnect()).toEqual({ status: "checking" });
+    release();
+    await p.settled();
+    expect(await p.startConnect()).toMatchObject({ status: "connected" });
+  });
 });

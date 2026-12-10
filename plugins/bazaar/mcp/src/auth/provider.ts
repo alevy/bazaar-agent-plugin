@@ -8,7 +8,9 @@ import type { Me } from "../bazaar-client/types.js";
 export type ConnectState =
   /** A token page is open. `started` is true when this call opened it, false when it was already waiting. */
   | { status: "pending"; url: string; started: boolean }
-  /** The last token page delivered a valid token. */
+  /** A token was pasted and is being validated with Bazaar right now. */
+  | { status: "checking" }
+  /** The last token page delivered a token that is still valid. */
   | { status: "connected"; me: Me }
   /** The last token page failed (`message`, one sentence); a new page was opened at `url`. */
   | { status: "failed"; message: string; url: string };

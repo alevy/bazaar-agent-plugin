@@ -16,6 +16,8 @@ export const register: ToolModule = (server, { auth }) => {
     safe(async () => {
       const s = await auth.startConnect();
       switch (s.status) {
+        case "checking":
+          return text("Got the token — checking it with Bazaar; ask me again in a moment.");
         case "connected":
           return text(`Connected as ${s.me.name || s.me.id}.`);
         case "pending":
@@ -38,17 +40,16 @@ export const register: ToolModule = (server, { auth }) => {
       annotations: { title: "Who am I", readOnlyHint: true },
     },
     safe(async () => {
-      let dash;
+      let me;
       try {
-        dash = await auth.dashboard();
+        me = await (await auth.dashboard()).me();
       } catch (e) {
         const url = auth.pendingConnectUrl();
-        if (url && e instanceof BazaarToolError && e.kind === "not_connected") {
+        if (url && e instanceof BazaarToolError && (e.kind === "not_connected" || e.kind === "expired")) {
           return text(`Not connected yet: still waiting for the token page at ${url}. Try again once the token has been pasted there.`);
         }
         throw e;
       }
-      const me = await dash.me();
       const orgs = me.orgs.length ? me.orgs.map((o) => `${o.name} (${o.id})`).join(", ") : "none";
       return text(`Name: ${me.name || "(none)"}\nId: ${me.id}\nOrganizations: ${orgs}`);
     }),

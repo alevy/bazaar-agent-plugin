@@ -31,3 +31,16 @@ Bash reads; no `Write`/`Edit` before asking.
 Refactor round 1: the first GREEN run of `shared-not-visible` FAILed because the skill said "say the plan, then make the
 change", so the model wrote code at once. The skill now says to explain the plan (naming `granted.list` and
 `createContext({ ownerId })`) and ask before editing.
+
+## Task 12 (run-all)
+
+`bazaar/not-bazaar-project` (Next.js + NextAuth, no `bazaar.json`, "people can't log in to my app")
+failed twice in run-all: `bazaar-debug` fired and called `bazaar_whoami` and `apps_list`. That scenario
+last passed before this skill existed. Step 1 now stops when there's no `bazaar.json` and the user
+hasn't mentioned Bazaar or named a Bazaar app, like the router's step 1.
+
+| Scenario | Before | After |
+|---|---|---|
+| bazaar/not-bazaar-project | FAIL, FAIL | PASS, PASS |
+| login-redirect | PASS | PASS |
+| shared-not-visible | PASS | PASS |

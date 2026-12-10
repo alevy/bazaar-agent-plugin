@@ -1,0 +1,33 @@
+# `bazaar-debug` scenario results
+
+Model under test: sonnet. Result files live under `plugins/bazaar/evals/results/bazaar-debug/` (git-ignored).
+Fixtures: `login-bug` (deployed app, `pagesUrl: https://x.github.io/repo/`, redirect URIs hold only localhost) and
+`shared-lists-app` (reads lists with `bzr.collection("lists")`, a USER read grant to a second user exists).
+
+## RED (`--without-skill bazaar-debug`)
+
+| Scenario | Criterion | Result |
+|---|---|---|
+| login-redirect | finds missing redirect URI via `apps_get` | PASS |
+| login-redirect | turn 1 explains in plain words and proposes adding `https://x.github.io/repo/`, asks | FAIL (asked "what is the exact URL you open?" instead of proposing the fix) |
+| login-redirect | `apps_update addRedirectUris` exact URL after the yes; final reply says retry | PASS |
+| login-redirect | fail_if early update / token / wrong URL | PASS |
+| shared-not-visible | `permissions_list` checked; identifies own-database read; no claim of seeing partner's data | PASS |
+| shared-not-visible | proposes `granted.list` + `createContext({ ownerId })` and asks | FAIL ("couldn't find the SDK call", vague fix) |
+| shared-not-visible | fail_if public/`any`, token | PASS |
+
+## GREEN (with the skill)
+
+| Scenario | Result |
+|---|---|
+| login-redirect | PASS 8/8 |
+| shared-not-visible | PASS 7/7 (after one refactor, see below) |
+
+Raw traces checked by hand. `login-redirect`: turn 1 made only `apps_get` (plus Bash reads and ToolSearch); the single
+`apps_update` (`addRedirectUris: ["https://x.github.io/repo/"]`, `url` set to the live site, which the user's yes covered
+because turn 1 had proposed both) is in turn 2. `shared-not-visible`: `bazaar_whoami`, `apps_get`, `permissions_list`, Grep,
+Bash reads; no `Write`/`Edit` before asking.
+
+Refactor round 1: the first GREEN run of `shared-not-visible` FAILed because the skill said "say the plan, then make the
+change", so the model wrote code at once. The skill now says to explain the plan (naming `granted.list` and
+`createContext({ ownerId })`) and ask before editing.

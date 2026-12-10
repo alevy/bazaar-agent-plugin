@@ -33571,12 +33571,29 @@ var MESSAGES = {
   bad_request: "Bazaar rejected the request as invalid.",
   rate_limited: "Bazaar is rate limiting requests. Wait a moment and try again.",
   network: "Could not reach Bazaar. Check your network and BAZAAR_URL.",
+  local: "Something went wrong on this computer.",
+  connect_timeout: "The token page timed out \u2014 ask me to connect again.",
   unknown: "Something went wrong talking to Bazaar."
 };
+var MAX_DETAIL = 200;
+function redact(text2, token = "") {
+  let out = text2;
+  if (token) out = out.split(token).join("[redacted]");
+  out = out.replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
+  out = out.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, "[redacted]");
+  return out;
+}
+var cleanDetail = (d) => redact(d).slice(0, MAX_DETAIL);
 function userMessage(e) {
   if (e instanceof BazaarToolError) {
+    const detail = e.detail ? cleanDetail(e.detail) : void 0;
+    if (e.kind === "local" && detail) return detail;
     const base = MESSAGES[e.kind];
-    return e.detail ? `${base} (${e.detail})` : base;
+    return detail ? `${base} (${detail})` : base;
+  }
+  const code = e?.code;
+  if (e instanceof Error && typeof code === "string" && "syscall" in e) {
+    return `A file operation on this computer failed (${code}).`;
   }
   return "Something went wrong talking to Bazaar.";
 }
@@ -33646,6 +33663,9 @@ clipboard result, run <code>localStorage.token</code> and copy the printed value
 var DONE_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Connected</title></head>
 <body style="font:16px system-ui,sans-serif;max-width:36rem;margin:3rem auto"><h1>Connected</h1>
 <p>Connected &mdash; you can close this tab and return to Claude.</p></body></html>`;
+var EXPIRED_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Link expired</title></head>
+<body style="font:16px system-ui,sans-serif;max-width:36rem;margin:3rem auto"><h1>This link expired</h1>
+<p>This connect link is no longer active. Ask Claude to connect to Bazaar again.</p></body></html>`;
 function send(res, status, html, onDone) {
   res.writeHead(status, {
     "Content-Type": "text/html; charset=utf-8",
@@ -33682,54 +33702,75 @@ function readBody(req, res) {
       if (!over) resolve2(Buffer.concat(chunks).toString("utf8"));
     });
     req.on("error", () => resolve2(null));
+    req.on("aborted", () => resolve2(null));
+    req.on("close", () => resolve2(null));
   });
 }
-function captureTokenViaLocalPage(opts = {}) {
+function cleanToken(raw) {
+  const t = raw.trim();
+  if (t.length >= 2 && (t[0] === '"' || t[0] === "'") && t[t.length - 1] === t[0]) return t.slice(1, -1).trim();
+  return t;
+}
+function startTokenCapture(opts = {}) {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const open2 = opts.open ?? defaultOpen;
   const baseUrl = opts.baseUrl ?? config2().baseUrl;
   const path = "/" + randomBytes(16).toString("hex");
+  let resolveToken;
+  let rejectToken;
+  const token = new Promise((res, rej) => {
+    resolveToken = res;
+    rejectToken = rej;
+  });
+  token.catch(() => {
+  });
+  let finished = false;
+  let timer;
+  const server2 = createServer(async (req, res) => {
+    const pathname = (req.url ?? "").split("?")[0];
+    if (finished || pathname !== path) return notFound(res);
+    if (req.method === "GET") return send(res, 200, formPage(baseUrl));
+    if (req.method !== "POST") return notFound(res);
+    const body = await readBody(req, res);
+    if (body === null) return;
+    if (finished) return send(res, 404, EXPIRED_PAGE);
+    const t = cleanToken(new URLSearchParams(body).get("token") ?? "");
+    if (!t) return send(res, 400, formPage(baseUrl, "Please paste your token before submitting."));
+    finish();
+    send(res, 200, DONE_PAGE, () => shutdown());
+    resolveToken(t);
+  });
+  function finish() {
+    finished = true;
+    if (timer) clearTimeout(timer);
+  }
+  function shutdown() {
+    server2.close();
+    server2.closeAllConnections();
+  }
+  function fail(e) {
+    if (finished) return;
+    finish();
+    shutdown();
+    rejectToken(e);
+  }
   return new Promise((resolve2, reject) => {
-    let finished = false;
-    let timer;
-    const server2 = createServer(async (req, res) => {
-      const pathname = (req.url ?? "").split("?")[0];
-      if (finished || pathname !== path) return notFound(res);
-      if (req.method === "GET") return send(res, 200, formPage(baseUrl));
-      if (req.method !== "POST") return notFound(res);
-      const body = await readBody(req, res);
-      if (body === null) return;
-      const token = (new URLSearchParams(body).get("token") ?? "").trim();
-      if (!token) return send(res, 400, formPage(baseUrl, "Please paste your token before submitting."));
-      finished = true;
-      send(res, 200, DONE_PAGE, () => shutdown());
-      resolve2(token);
-    });
-    function shutdown() {
-      if (timer) clearTimeout(timer);
-      server2.close();
-      server2.closeAllConnections();
-    }
-    server2.on("error", (e) => {
-      finished = true;
-      shutdown();
-      reject(new BazaarToolError("unknown", `Could not start connect page (${e.code ?? "error"})`));
+    server2.once("error", (e) => {
+      fail(new BazaarToolError("unknown", `Could not start connect page (${e.code ?? "error"})`));
+      reject(new BazaarToolError("local", `Couldn't start the local connect page (${e.code ?? "error"}).`));
     });
     server2.listen(0, "127.0.0.1", () => {
       const { port } = server2.address();
       const url3 = `http://127.0.0.1:${port}${path}`;
-      timer = setTimeout(() => {
-        if (finished) return;
-        finished = true;
-        shutdown();
-        reject(new BazaarToolError("bad_request", "Connect page timed out waiting for the token. Run bazaar_connect again."));
-      }, timeoutMs);
+      timer = setTimeout(() => fail(new BazaarToolError("connect_timeout")), timeoutMs);
+      timer.unref();
       process.stderr.write(`Bazaar connect page: ${url3}
 `);
       try {
         open2(url3);
       } catch {
       }
+      resolve2({ url: url3, token, cancel: () => fail(new BazaarToolError("connect_timeout")) });
     });
   });
 }
@@ -33739,14 +33780,6 @@ import { randomBytes as randomBytes3 } from "node:crypto";
 
 // src/bazaar-client/http.ts
 var PROFILE_DETAIL = "finish your Bazaar profile at cloud.bzr.dev";
-var MAX_DETAIL = 200;
-function redact(text2, token) {
-  let out = text2;
-  if (token) out = out.split(token).join("[redacted]");
-  out = out.replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
-  out = out.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, "[redacted]");
-  return out;
-}
 function messageOf(body, token) {
   if (!body || typeof body !== "object") return void 0;
   const b = body;
@@ -33980,10 +34013,19 @@ async function clearCredentials() {
 
 // src/auth/pasted-token.ts
 var SKEW_MS = 6e4;
+function failureMessage(e) {
+  if (e instanceof BazaarToolError) {
+    if (e.kind === "connect_timeout") return "The last token page timed out before a token was pasted.";
+    if (e.kind === "expired") return "Bazaar didn't accept the pasted token (it may be incomplete or expired).";
+  }
+  return `The last token page didn't connect: ${userMessage(e)}`;
+}
 var PastedTokenProvider = class {
   constructor(opts) {
     this.opts = opts;
   }
+  pending;
+  outcome;
   async creds() {
     const c = await loadCredentials();
     if (!c) throw new BazaarToolError("not_connected");
@@ -33994,12 +34036,49 @@ var PastedTokenProvider = class {
     const c = await this.creds();
     return new DashboardClient(config2().baseUrl, c.dashboardToken);
   }
-  async connect() {
-    const token = await this.opts.captureToken();
+  /** Validate a token with Bazaar and save it. Throws (and saves nothing) if Bazaar rejects it. */
+  async connectWithToken(token) {
     const baseUrl = config2().baseUrl;
     const me = await new DashboardClient(baseUrl, token).me();
     await saveCredentials({ baseUrl, dashboardToken: token, userId: me.id, userName: me.name, appTokens: {} });
     return me;
+  }
+  async startConnect() {
+    if (this.pending) return { status: "pending", url: await this.pending.ready, started: false };
+    const last = this.outcome;
+    this.outcome = void 0;
+    if (last?.ok) return { status: "connected", me: last.me };
+    const url3 = await this.beginCapture();
+    return last ? { status: "failed", message: last.message, url: url3 } : { status: "pending", url: url3, started: true };
+  }
+  pendingConnectUrl() {
+    return this.pending?.url;
+  }
+  /** Resolves once the current token page (if any) has delivered a result. For tests and shutdown. */
+  async settled() {
+    await this.pending?.done;
+  }
+  beginCapture() {
+    const capture = this.opts.startCapture();
+    const pending = {
+      ready: capture.then((c) => c.url),
+      done: capture.then((c) => {
+        pending.url = c.url;
+        pending.cancel = c.cancel;
+        return c.token;
+      }).then((token) => this.connectWithToken(token)).then(
+        (me) => void (this.outcome = { ok: true, me }),
+        (e) => void (this.outcome = { ok: false, message: failureMessage(e) })
+      ).finally(() => {
+        if (this.pending === pending) this.pending = void 0;
+      })
+    };
+    this.pending = pending;
+    return pending.ready.catch(async (e) => {
+      await pending.done;
+      this.outcome = void 0;
+      throw e;
+    });
   }
   async appSession(appId4) {
     const c = await this.creds();
@@ -34030,6 +34109,7 @@ var PastedTokenProvider = class {
     await saveCredentials(c);
   }
   async disconnect() {
+    this.pending?.cancel?.();
     await clearCredentials();
   }
 };
@@ -45727,9 +45807,13 @@ function safe(fn) {
   };
 }
 var isExpired = (e) => e instanceof BazaarToolError && e.kind === "expired";
+async function ownedApp(ctx, appId4) {
+  const app = (await (await ctx.auth.dashboard()).listApps()).find((a) => a.id === appId4);
+  if (!app) throw new BazaarToolError("not_found", "not one of your apps");
+  return app;
+}
 async function withData(ctx, appId4, fn) {
-  const apps = await (await ctx.auth.dashboard()).listApps();
-  if (!apps.some((a) => a.id === appId4)) throw new BazaarToolError("not_found", "not one of your apps");
+  await ownedApp(ctx, appId4);
   const attempt = async () => {
     const session = await ctx.auth.appSession(appId4);
     const data = await DataClient.connect(session);
@@ -45799,17 +45883,28 @@ function describeLink(l) {
 }
 
 // src/tools/account.ts
+var PASTE = "Paste your Bazaar token there \u2014 never in this chat. Tell me when you're done.";
+var opened = (url3, lead = "A page is open") => `${lead} in your browser (if it didn't open, visit ${url3}). ${PASTE}`;
 var register = (server2, { auth }) => {
   server2.registerTool(
     "bazaar_connect",
     {
-      description: "Connects to the user's Bazaar account. It opens a browser page where the user pastes their Bazaar token, so the token never goes through the chat; never ask the user to paste a token into the conversation. Use this first, or whenever another Bazaar tool says the connection is missing or expired.",
+      description: "Connects to the user's Bazaar account in two steps. The first call opens a local browser page where the user pastes their Bazaar token (so the token never goes through the chat) and returns right away with the page's URL; show the user that URL. Never ask the user to paste a token into the conversation. When the user says they are done, call bazaar_connect again: it says whether the connection succeeded, is still waiting, or failed (in which case it opens a new page). Use this first, or whenever another Bazaar tool says the connection is missing or expired.",
       inputSchema: {},
-      annotations: { title: "Connect to Bazaar", readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+      annotations: { title: "Connect to Bazaar", readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
     safe(async () => {
-      const me = await auth.connect();
-      return text(`Connected as ${me.name || me.id}`);
+      const s = await auth.startConnect();
+      switch (s.status) {
+        case "connected":
+          return text(`Connected as ${s.me.name || s.me.id}.`);
+        case "pending":
+          return text(
+            s.started ? opened(s.url) : `Still waiting for the token to be pasted at ${s.url}. ${PASTE}`
+          );
+        case "failed":
+          return text(`${s.message} ${opened(s.url, "I opened a new page")}`);
+      }
     })
   );
   server2.registerTool(
@@ -45820,7 +45915,17 @@ var register = (server2, { auth }) => {
       annotations: { title: "Who am I", readOnlyHint: true }
     },
     safe(async () => {
-      const me = await (await auth.dashboard()).me();
+      let dash;
+      try {
+        dash = await auth.dashboard();
+      } catch (e) {
+        const url3 = auth.pendingConnectUrl();
+        if (url3 && e instanceof BazaarToolError && e.kind === "not_connected") {
+          return text(`Not connected yet: still waiting for the token page at ${url3}. Try again once the token has been pasted there.`);
+        }
+        throw e;
+      }
+      const me = await dash.me();
       const orgs = me.orgs.length ? me.orgs.map((o) => `${o.name} (${o.id})`).join(", ") : "none";
       return text(`Name: ${me.name || "(none)"}
 Id: ${me.id}
@@ -45832,7 +45937,8 @@ Organizations: ${orgs}`);
 // src/tools/apps.ts
 var view = (a) => ({ id: a.id, name: a.name, url: a.url, redirectUris: a.redirectUris, owner: { id: a.ownerId, type: a.ownerType } });
 var uris = (a) => a.redirectUris.length ? a.redirectUris.join(", ") : "(none)";
-var register2 = (server2, { auth }) => {
+var register2 = (server2, ctx) => {
+  const { auth } = ctx;
   server2.registerTool(
     "apps_list",
     {
@@ -45845,11 +45951,11 @@ var register2 = (server2, { auth }) => {
   server2.registerTool(
     "apps_get",
     {
-      description: "Shows one Bazaar app's name, URL and redirect URIs.",
+      description: "Shows one of the user's Bazaar apps: its name, URL and redirect URIs.",
       inputSchema: { appId: external_exports.string().describe("The app id from apps_list") },
       annotations: { title: "Get app", readOnlyHint: true }
     },
-    safe(async ({ appId: appId4 }) => json2(view(await (await auth.dashboard()).getApp(appId4))))
+    safe(async ({ appId: appId4 }) => json2(view(await ownedApp(ctx, appId4))))
   );
   server2.registerTool(
     "apps_create",
@@ -45872,7 +45978,7 @@ ${JSON.stringify(view(app), null, 2)}`);
   server2.registerTool(
     "apps_update",
     {
-      description: "Changes a Bazaar app's name or URL, or adds or removes redirect URIs. Redirect URIs are only changed when you pass addRedirectUris or removeRedirectUris, and the result lists the final set.",
+      description: "Changes a Bazaar app's name or URL, or adds or removes redirect URIs. Redirect URIs are only changed when you pass addRedirectUris or removeRedirectUris, and the result lists the final set. Removing a redirect URI can break sign-in for the app, so confirm removals with the user.",
       inputSchema: {
         appId: external_exports.string(),
         name: external_exports.string().min(1).optional(),
@@ -45880,19 +45986,21 @@ ${JSON.stringify(view(app), null, 2)}`);
         addRedirectUris: external_exports.array(external_exports.string()).optional(),
         removeRedirectUris: external_exports.array(external_exports.string()).optional()
       },
-      annotations: { title: "Update app", readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+      annotations: { title: "Update app", readOnlyHint: false, destructiveHint: true, idempotentHint: true }
     },
     safe(async ({ appId: appId4, name, url: url3, addRedirectUris, removeRedirectUris }) => {
-      const dash = await auth.dashboard();
+      const cur = await ownedApp(ctx, appId4);
       const patch = {};
       if (name !== void 0) patch.name = name;
       if (url3 !== void 0) patch.url = url3;
       if (addRedirectUris?.length || removeRedirectUris?.length) {
-        const cur = await dash.getApp(appId4);
         const remove = new Set(removeRedirectUris ?? []);
         patch.redirectUris = [.../* @__PURE__ */ new Set([...cur.redirectUris, ...addRedirectUris ?? []])].filter((u) => !remove.has(u));
       }
-      const app = await dash.updateApp(appId4, patch);
+      if (!Object.keys(patch).length) {
+        return text(`Nothing to change: pass name, url, addRedirectUris or removeRedirectUris. App "${cur.name}" (${cur.id}) redirect URIs: ${uris(cur)}`);
+      }
+      const app = await (await auth.dashboard()).updateApp(appId4, patch);
       return text(`Updated app "${app.name}" (${app.id}). Redirect URIs are now: ${uris(app)}
 ${JSON.stringify(view(app), null, 2)}`);
     })
@@ -45905,19 +46013,18 @@ ${JSON.stringify(view(app), null, 2)}`);
       annotations: { title: "Delete app", readOnlyHint: false, destructiveHint: true }
     },
     safe(async ({ appId: appId4, confirm }) => {
-      const dash = await auth.dashboard();
-      const app = await dash.getApp(appId4);
+      const app = await ownedApp(ctx, appId4);
       if (!confirm) {
         return text(`Would delete app "${app.name}" (${app.id}) and its data. Nothing was changed. Call again with confirm: true to delete it.`);
       }
-      await dash.deleteApp(appId4);
+      await (await auth.dashboard()).deleteApp(appId4);
       return text(`Deleted app "${app.name}" (${app.id}).`);
     })
   );
 };
 
 // src/tools/data.ts
-import { mkdir as mkdir2, writeFile as writeFile2 } from "node:fs/promises";
+import { access, mkdir as mkdir2, writeFile as writeFile2 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 var PAGE = 500;
@@ -45932,7 +46039,14 @@ function insideConfigDir(p) {
 }
 function resolvePath(p) {
   if (p === "~" || p.startsWith("~/") || p.startsWith("~" + sep)) p = homedir2() + p.slice(1);
+  if (!isAbsolute(p)) throw new BazaarToolError("local", `"${p}" is a relative path; use an absolute path or one starting with ~`);
   return resolve(p);
+}
+var fsCode = (e) => e?.code ?? "error";
+function writeError(target, e) {
+  const code = fsCode(e);
+  if (code === "EEXIST") return new BazaarToolError("local", `A file already exists there; pass overwrite: true to replace it. Couldn't write ${target}`);
+  return new BazaarToolError("local", `Couldn't write ${target}: ${code}`);
 }
 function csvField(v) {
   if (v === void 0 || v === null) return "";
@@ -46097,20 +46211,22 @@ var register3 = (server2, ctx) => {
   server2.registerTool(
     "collection_export",
     {
-      description: "Writes all documents of a collection (optionally filtered) to a local file as JSON or CSV, and returns only the count and path, never the data. CSV columns are the union of top-level keys, with nested values JSON-encoded. Refuses paths inside the Bazaar MCP config directory.",
+      description: "Writes all documents of a collection (optionally filtered) to a local file as JSON or CSV, and returns only the count and path, never the data. CSV columns are the union of top-level keys, with nested values JSON-encoded. Refuses to replace an existing file unless overwrite: true (ask the user first), and refuses paths inside the Bazaar MCP config directory.",
       inputSchema: {
         appId,
         ownerId,
         collection,
         filter,
         format: external_exports.enum(["json", "csv"]),
-        path: external_exports.string().min(1).describe("Destination file, absolute or starting with ~; parent directories are created")
+        path: external_exports.string().min(1).describe("Destination file, absolute or starting with ~; parent directories are created"),
+        overwrite: external_exports.boolean().optional().describe("Replace the file if it already exists (default false)")
       },
-      annotations: { title: "Export collection", readOnlyHint: true }
+      annotations: { title: "Export collection", readOnlyHint: false, destructiveHint: true }
     },
     safe(async (a) => {
       const target = resolvePath(a.path);
-      if (insideConfigDir(target)) throw new BazaarToolError("bad_request", "refusing to write inside the Bazaar MCP config directory");
+      if (insideConfigDir(target)) throw new BazaarToolError("local", `Refusing to write ${target}: it is inside the Bazaar MCP config directory.`);
+      if (!a.overwrite && await access(target).then(() => true, () => false)) throw writeError(target, { code: "EEXIST" });
       const docs = await withData(ctx, a.appId, async (d) => {
         const all = [];
         for (let off = 0; ; off += PAGE) {
@@ -46119,8 +46235,12 @@ var register3 = (server2, ctx) => {
           if (got.length < PAGE) return all;
         }
       });
-      await mkdir2(dirname(target), { recursive: true });
-      await writeFile2(target, a.format === "json" ? JSON.stringify(docs, null, 2) : toCsv(docs), "utf8");
+      try {
+        await mkdir2(dirname(target), { recursive: true });
+        await writeFile2(target, a.format === "json" ? JSON.stringify(docs, null, 2) : toCsv(docs), { encoding: "utf8", flag: a.overwrite ? "w" : "wx" });
+      } catch (e) {
+        throw writeError(target, e);
+      }
       return text(`Exported ${plural2(docs.length, "document")} from \`${a.collection}\` to ${target} as ${a.format}.`);
     })
   );
@@ -46209,7 +46329,7 @@ var register5 = (server2, ctx) => {
   server2.registerTool(
     "permissions_grant",
     {
-      description: "Grants a user, team, org, group, admins or anyone access to a collection. granteeId is required except for `any` and `admins`. Optionally notifies the grantee with notifyMessage.",
+      description: "Grants a user, team, org, group, admins or anyone access to a collection. granteeId is required except for `any` and `admins`. If notifyMessage is set, Bazaar sends the grantee a notification (likely an email) containing that message; check the wording with the user first.",
       inputSchema: {
         appId: appId3,
         collection: external_exports.string().min(1),
@@ -46218,7 +46338,7 @@ var register5 = (server2, ctx) => {
         granteeLabel: external_exports.string().optional().describe("Name to show in the summary; defaults to the id"),
         types,
         filter: filter2,
-        notifyMessage: external_exports.string().optional().describe("If set, notifies the grantee with this message")
+        notifyMessage: external_exports.string().optional().describe("If set, Bazaar sends the grantee a notification (likely an email) with this message")
       },
       annotations: { title: "Grant permission", readOnlyHint: false, destructiveHint: false }
     },
@@ -46287,7 +46407,7 @@ Nothing was changed. Call again with confirm: true to revoke.`;
         collection: external_exports.string().min(1),
         types,
         filter: filter2,
-        description: external_exports.string().optional(),
+        description: external_exports.string().max(30).optional().describe("A short label for the link (30 characters at most)"),
         limit: external_exports.number().int().min(1).default(1).describe("How many people may use the link")
       },
       annotations: { title: "Create link", readOnlyHint: false, destructiveHint: false }
@@ -46344,7 +46464,7 @@ function buildServer(auth) {
 }
 
 // src/main.ts
-var server = buildServer(new PastedTokenProvider({ captureToken: captureTokenViaLocalPage }));
+var server = buildServer(new PastedTokenProvider({ startCapture: () => startTokenCapture() }));
 await server.connect(new StdioServerTransport());
 console.error("bazaar MCP server ready");
 /*! Bundled license information:

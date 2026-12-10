@@ -34145,7 +34145,7 @@ import { basename, join as join4 } from "node:path";
 
 // src/dev/mock-process.ts
 import { spawn as spawn2 } from "node:child_process";
-import { closeSync, createWriteStream, existsSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer as createServer2 } from "node:net";
 import { dirname, join as join3 } from "node:path";
@@ -34255,6 +34255,8 @@ var MockProcess = class _MockProcess {
     checkNode();
     installHooks();
     mkdirSync(o.cwd, { recursive: true });
+    rmSync(join3(o.cwd, ".db"), { recursive: true, force: true });
+    writeFileSync(join3(o.cwd, "mock.log"), "");
     let lastError;
     let preferred = o.preferredPort;
     for (let attempt = 0; attempt < START_ATTEMPTS; attempt++) {
@@ -34323,8 +34325,11 @@ var MockProcess = class _MockProcess {
       }
     }
   }
-  /** Replace the mock app's redirect URIs. The mock's PUT replaces name/url too, so send them back unchanged. */
-  async updateRedirectUris(uris2, ownerToken) {
+  /**
+   * Replace the mock app's redirect URIs, and its url if one is given. The mock's PUT replaces
+   * name/url too, so send back whatever isn't changing.
+   */
+  async updateRedirectUris(uris2, ownerToken, url3) {
     const path = `${this.url}/api/v1/apps/${encodeURIComponent(this.appId)}`;
     const headers = { authorization: `Bearer ${ownerToken}`, accept: "application/json" };
     const cur = await fetch(path, { headers });
@@ -34333,7 +34338,7 @@ var MockProcess = class _MockProcess {
     const res = await fetch(path, {
       method: "PUT",
       headers: { ...headers, "content-type": "application/json" },
-      body: JSON.stringify({ name: app.name, url: app.url, redirectUris: uris2, feePercent: app.feePercent })
+      body: JSON.stringify({ name: app.name, url: url3 ?? app.url, redirectUris: uris2, feePercent: app.feePercent })
     });
     if (!res.ok) throw new Error(`could not update the test app's addresses (HTTP ${res.status})`);
   }
@@ -34492,11 +34497,13 @@ var DevMockProvider = class {
     return new DashboardClient(mock.url, this.people[0].token).getApp(this.appId);
   }
   /** Register these addresses on the test app, keeping every redirect URI it already has. */
-  async registerAddresses(mock, addresses) {
-    const current = (await this.liveApp()).redirectUris;
+  async registerAddresses(mock, addresses, appUrl) {
+    const live2 = await this.liveApp();
+    const current = live2.redirectUris;
     const merged = [...current, ...addresses.filter((a) => !current.includes(a))];
-    if (merged.length === current.length) return;
-    await mock.updateRedirectUris(merged, this.people[0].token);
+    const urlChanged = appUrl !== void 0 && appUrl !== live2.url;
+    if (merged.length === current.length && !urlChanged) return;
+    await mock.updateRedirectUris(merged, this.people[0].token, urlChanged ? appUrl : void 0);
   }
   /**
    * Start the mock with these people ("you" is always first). If it's already up, people are left
@@ -34555,13 +34562,20 @@ var DevMockProvider = class {
       }
     });
   }
-  /** Point everyone's addresses at a new dev server port; old redirect URIs stay registered. */
+  /**
+   * Point everyone's addresses and the app url (where redeemed share/invite links land) at a new
+   * dev server port; old redirect URIs stay registered.
+   */
   async changePort(mock, devPort) {
     const addresses = addressesFor(
       this.people.map((p) => p.name),
       devPort
     );
-    await this.registerAddresses(mock, this.people.flatMap((p) => addresses[p.name]));
+    await this.registerAddresses(
+      mock,
+      this.people.flatMap((p) => addresses[p.name]),
+      `http://localhost:${devPort}/`
+    );
     if (this.mock !== mock) throw new BazaarToolError("local", RESET_MESSAGE);
     for (const p of this.people) p.addresses = addresses[p.name];
     this.devPort = devPort;
@@ -47231,13 +47245,26 @@ function buildServer(auth) {
   return server;
 }
 var DEV_PREFIX = "Test copy (local mock): ";
+var DEV_APP_ID = "The test app's id: the local-\u2026 id from dev_start";
+function devInputSchema(schema) {
+  const s = schema;
+  const appId4 = s?.appId;
+  if (!appId4) return schema;
+  const d = appId4.description ?? "";
+  const rewritten = /The app id from apps_list/.test(d) ? d.replace(/The app id from apps_list/, DEV_APP_ID) : `${DEV_APP_ID}. ${d}`;
+  return { ...s, appId: appId4.describe(rewritten) };
+}
 function prefixed(server) {
   return new Proxy(server, {
     get(target, prop) {
       if (prop !== "registerTool") return Reflect.get(target, prop, target);
       return (name, config3, cb) => target.registerTool(
         name,
-        { ...config3, description: DEV_PREFIX + (config3.description ?? "") },
+        {
+          ...config3,
+          description: DEV_PREFIX + (config3.description ?? ""),
+          ...config3.inputSchema ? { inputSchema: devInputSchema(config3.inputSchema) } : {}
+        },
         cb
       );
     }

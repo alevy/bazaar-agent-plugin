@@ -96,7 +96,7 @@ bash plugins/bazaar/evals/run-all.sh --sdk <bazaar-source>/sdk/src
 
 Other checks:
 
-- `bash plugins/bazaar/evals/test-template.sh`: builds the `bazaar-build` starter template and checks the `bazaar-deploy` Pages workflow.
+- `bash plugins/bazaar/evals/test-template.sh`: builds the `bazaar-build` starter template and checks the `bazaar-deploy` Pages workflow. With `--browser` it also logs in as two test people (you at `localhost`, Dana at `dana.localhost`) in one headless browser and checks each stays signed in as themselves. It uses Chrome or Chromium from `PATH` (or `CHROME=<path>`); without one it downloads Playwright's Chromium into `plugins/bazaar/evals/template-test/.browsers`, which doesn't run on every system (on NixOS it lacks libraries).
 - `node plugins/bazaar/evals/check-references.mjs <bazaar-source>/sdk/src`: checks that every SDK call named in the skills' reference files exists in the SDK.
 
 Prerequisites: `npm install` and `npm run build` in `plugins/bazaar/mcp`, a logged-in `claude` CLI, and `node`, `npm`, `npx` and `git` installed outside your home directory (the eval sandbox can't read it).

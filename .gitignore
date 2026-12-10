@@ -4,3 +4,4 @@ spike/.token
 .superpowers/
 spike/.db/
 plugins/bazaar/evals/results/
+plugins/bazaar/evals/template-test/.browsers/

@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 # Tests the bazaar-build starter template and the bazaar-deploy Pages workflow.
+#   bash test-template.sh [--browser]
+# --browser: also logs in as two test people in a real (headless) browser and checks each page is
+#   signed in as its own user (lib/browser-login.mjs). Needs network for npm (playwright-core,
+#   installed into this run's temp dir, never globally). Browser: $CHROME if set, else Chrome or
+#   Chromium found on PATH, else Playwright's Chromium downloaded into template-test/.browsers
+#   (PLAYWRIGHT_BROWSERS_PATH; git ignores it).
 set -euo pipefail
+BROWSER=0
+for a in "$@"; do
+  case "$a" in
+    --browser) BROWSER=1 ;;
+    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    *) echo "test-template.sh: unknown option $a" >&2; exit 2 ;;
+  esac
+done
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="$HERE/../skills/bazaar-build/template"
 PAGES="$HERE/../skills/bazaar-deploy/pages.yml"
@@ -57,7 +71,7 @@ grep -rq 'cloud.bzr.dev' dist || fail "production build lacks the cloud bazaarUr
 ok "production build has no local-demo / 127.0.0.1 / localhost: and uses cloud.bzr.dev"
 
 # setsid: own process group per server, so cleanup also kills children.
-setsid node "$BZR" -i local-demo -u "http://localhost:$DEV_PORT" -p "$MOCK_PORT" \
+setsid node "$BZR" -i local-demo -u "http://localhost:$DEV_PORT" -o you@example.com -p "$MOCK_PORT" \
   -r "http://localhost:$DEV_PORT/" -r "http://127.0.0.1:$DEV_PORT/" -r "http://dana.localhost:$DEV_PORT/" \
   >"$WORK/mock.log" 2>&1 &
 MOCK_PID=$!; PIDS+=($MOCK_PID)
@@ -98,6 +112,29 @@ eq(f("http://127.0.0.1:3377","dana.localhost"),"http://dana.localhost:3377");
 eq(f("http://localhost:3377","127.0.0.1"),"http://127.0.0.1:3377");
 eq(f("https://cloud.bzr.dev","dana.localhost"),"https://cloud.bzr.dev");' "$WORK/bazaar.dev.js"
 ok "dev bundle: testCopyUri swaps a loopback test-copy host for the page host, leaves cloud alone"
+
+if [ "$BROWSER" = 1 ]; then
+  # Dana exists on the test copy before she logs in, as dev_start makes its test people.
+  curl -fsS -o /dev/null -X POST "http://127.0.0.1:$MOCK_PORT/api/v1/auth/dev-login" -H 'content-type: application/json' \
+    -d '{"email":"dana@example.com","handle":"dana","name":"Dana"}' || fail "could not create Dana on the mock"
+  mkdir -p "$WORK/pw"
+  npm install --prefix "$WORK/pw" --no-audit --no-fund --loglevel=error playwright-core@1.49.1 >/dev/null \
+    || fail "could not install playwright-core (no network?)"
+  CHROME="${CHROME:-}"
+  if [ -z "$CHROME" ]; then
+    for b in google-chrome-stable google-chrome chromium chromium-browser; do
+      if command -v "$b" >/dev/null; then CHROME="$(command -v "$b")"; break; fi
+    done
+  fi
+  export PLAYWRIGHT_BROWSERS_PATH="$HERE/template-test/.browsers"
+  if [ -z "$CHROME" ]; then
+    (cd "$WORK/pw" && npx --no-install playwright-core install chromium) \
+      || fail "no Chrome or Chromium found, and Playwright's Chromium could not be downloaded"
+  fi
+  CHROME="$CHROME" PW_DIR="$WORK/pw" node "$HERE/lib/browser-login.mjs" "$DEV_PORT" \
+    || fail "two-person browser login check (browser: ${CHROME:-Playwright Chromium})"
+  ok "browser: you@example.com at localhost and dana@example.com at dana.localhost stay separate in one browser"
+fi
 
 # Config path: only DEV_PORT set (no CLI port flags) while that port is busy -> Vite moves to another port.
 BUSY_PORT=$(free_port)

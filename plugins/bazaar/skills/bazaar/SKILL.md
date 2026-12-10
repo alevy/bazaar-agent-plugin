@@ -36,8 +36,8 @@ When `local` was just decided (not read from `bazaar.json`), tell the user in on
 
 ## 3. Check the connection (cloud only)
 
-- `local`: **skip this step.** Don't call `bazaar_whoami` or `bazaar_connect`. Scope, design and build need no Bazaar connection; deploy checks it when the app goes online, and console or debug check it themselves when they need the live app.
-- `cloud`: call `bazaar_whoami` before any other Bazaar tool.
+- `local`: **skip this step.** Don't call the real `bazaar` server's `bazaar_whoami` or `bazaar_connect` (the test copy, `bazaar-dev`, has its own `bazaar_whoami`; that one is fine but not needed here). Scope, design and build need no Bazaar connection; deploy checks it when the app goes online, and console or debug check it themselves when they need the live app.
+- `cloud`: call the real `bazaar` server's `bazaar_whoami` before any other Bazaar tool.
   - Connected: "You're connected to Bazaar as <name>." Go on.
   - Not connected or expired: **REQUIRED SUB-SKILL:** `bazaar-connect`. When its waiting ends, continue to step 4 in the same reply even without a token: scope and design don't need one, and later stages check again. Don't end on "tell me when you've pasted it" alone. The message that ends your turn must still contain the full connect link (text between tool calls may reach the user only as a summary), followed by your first question for the next stage.
 

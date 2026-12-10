@@ -6,11 +6,13 @@
 #   - check-references.mjs (SDK names in the reference files exist in the SDK source)
 #   - the MCP server's unit tests (npm test in mcp/)
 #
-#   bash plugins/bazaar/evals/run-all.sh [-j <parallel>] [--sdk <sdk-src-dir>] [scenario.md | dir ...]
+#   bash plugins/bazaar/evals/run-all.sh [-j <parallel>] [--sdk <sdk-src-dir>] [--strict-judge] [scenario.md | dir ...]
 #
 # -j        scenarios run in parallel (default 4). Each run has its own mock, workspace and port.
 # --sdk     the Bazaar SDK's src/ directory for check-references.mjs (or set BAZAAR_SDK_SRC).
 #           Without it that check is SKIPPED (shown in the table, not a failure).
+# --strict-judge  a scenario that passed only because the judge's re-check reversed a FAIL row
+#           counts as failed (without it, such rows pass but the summary counts them).
 # Arguments limit the scenarios to those files or directories (default: all of scenarios/).
 # Logs go to results/run-all/<timestamp>/. Exit 0 only if nothing failed; exit 2 on a usage error
 # (missing option value, a target that doesn't exist, or no scenarios selected).
@@ -19,6 +21,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 JOBS=4
 SDK="${BAZAAR_SDK_SRC:-}"
+STRICT_JUDGE=0
 TARGETS=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -28,7 +31,8 @@ while [ $# -gt 0 ]; do
       fi
       if [ "$1" = -j ]; then JOBS="$2"; else SDK="$2"; fi
       shift 2 ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    --strict-judge) STRICT_JUDGE=1; shift ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) TARGETS+=("$1"); shift ;;
   esac
 done
@@ -83,6 +87,7 @@ wait
 
 fails=0
 skipped=0
+reversed=0
 row() { printf '%-6s %-42s %s\n' "$1" "$2" "$3"; }
 verdict() { # <logfile> -> PASS | FAIL (exit N) | HARNESS ERROR
   local code
@@ -106,7 +111,15 @@ for f in "${SCENARIOS[@]}"; do
     failed_rows="$(grep -E '^  FAIL ' "$log" | head -3 | sed 's/^  FAIL  //' | cut -c1-90 | paste -sd ';' -)"
     detail="${detail:-$log} ${failed_rows:+- $failed_rows}"
   fi
-  grep -q '^  (judge disagreements:' "$log" && detail="$detail (judge disagreement: check the report)"
+  if [ "$v" = PASS ] && grep -q '^  (judge disagreements:' "$log"; then
+    reversed=$((reversed + 1))
+    if [ "$STRICT_JUDGE" = 1 ]; then
+      v=FAIL; fails=$((fails + 1))
+      detail="$detail (passed only after a judge re-check; --strict-judge counts it as failed)"
+    else
+      detail="$detail (passed only after a judge re-check: review it)"
+    fi
+  fi
   row "$v" "$n" "$detail"
 done
 for c in test-template mcp-npm-test; do
@@ -125,5 +138,8 @@ fi
 echo
 skipnote=""
 [ "$skipped" -gt 0 ] && skipnote=" ($skipped skipped)"
-if [ "$fails" -eq 0 ]; then echo "All checks passed.$skipnote"; else echo "$fails check(s) failed$skipnote. Logs: $LOGDIR"; fi
+if [ "$reversed" -gt 0 ] && [ "$STRICT_JUDGE" = 0 ]; then
+  skipnote="$skipnote ($reversed passed only after a judge re-check: review them)"
+fi
+if [ "$fails" -eq 0 ]; then echo "All checks passed$skipnote."; else echo "$fails check(s) failed$skipnote. Logs: $LOGDIR"; fi
 [ "$fails" -eq 0 ]

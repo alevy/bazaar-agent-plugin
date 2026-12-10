@@ -12,7 +12,8 @@ bash plugins/bazaar/evals/run.sh <scenario.md> --without-skill bazaar-connect   
 
 To run everything (all scenarios with the skills, `test-template.sh`, `check-references.mjs` and the MCP
 server's `npm test`) and get a pass/fail table: `bash plugins/bazaar/evals/run-all.sh --sdk <bazaar>/sdk/src`
-(`-j <n>` scenarios at a time, default 4; logs in `results/run-all/`). It exits 2 on a usage error (an option without its value, a target that doesn't exist, no scenarios selected) and non-zero if anything
+(`-j <n>` scenarios at a time, default 4; `--strict-judge` fails scenarios that passed only after a
+judge re-check reversed a FAIL row (see Verdict); logs in `results/run-all/`). It exits 2 on a usage error (an option without its value, a target that doesn't exist, no scenarios selected) and non-zero if anything
 failed; an `expect_verdict: FAIL` scenario counts as passed when it fails as expected.
 
 Options:
@@ -238,7 +239,10 @@ call with the same record and only those criteria, showing the first pass's evid
 may be wrong. A row stays FAIL when the re-check agrees. It turns PASS only when the re-check says
 PASS, and then the report flags it: the row's evidence says "judge disagreement", a "Judge
 disagreements" section lists both quotes, `run.sh` prints a line about it, and `run-all.sh` notes
-it next to the scenario. Check the transcript for those rows. Rows the first pass marked PASS are
+it next to the scenario and counts such scenarios in its summary line ("All checks passed (2 passed
+only after a judge re-check: review them)"). With `run-all.sh --strict-judge`, those scenarios count
+as failed and the run exits non-zero. Check the transcript for those rows. If the re-check call
+itself fails, the first pass's verdicts stand and the report says "Judge re-check failed". Rows the first pass marked PASS are
 not re-checked, so this costs one extra judge call, and only for runs that had a FAIL. The record clips
 each tool input at 4,000 characters and each tool result at 3,000. The workspace snapshot lists all
 files and includes the contents of text files up to 20 KB, capped at 150 KB in total.

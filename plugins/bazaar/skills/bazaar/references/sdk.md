@@ -26,7 +26,7 @@ export const bzr = new BazaarApp({
 
 `BazaarOptions`: `appId` and `loginRedirectUri` (required); `bazaarUri`, `onLogin`, `onLoginError`, `onApiConnect`, `onApiConnectError` (optional callbacks take `(bzr, message?)`).
 
-- **`loginRedirectUri` must exactly match a redirect URI registered on the app** (`apps_create` / `apps_update`), including the `/<repo>/` base path on GitHub Pages. The page calling `login` must be on that origin.
+- **`loginRedirectUri` must match a redirect URI registered on the app** (`apps_create` / `apps_update`), including the `/<repo>/` base path on GitHub Pages. The match is exact (scheme, host, port, path, query) except that one trailing slash at the end of the path may differ: `https://x.github.io/repo/` and `https://x.github.io/repo` match each other, `https://x.github.io/` does not match either. The page calling `login` must be on that origin.
 - **Dev-data ruling:** apps in development use the **real cloud app**, with `http://localhost:5173` registered as a redirect URI, so the console tools and the running app see the same data. Set `bazaarUri` explicitly. If it is left out, the SDK defaults to `http://localhost:3377` (the mock) whenever the bundler sets `NODE_ENV=development` (Vite dev server) and to `https://cloud.bzr.dev` otherwise. A dev server that silently talks to a mock nobody started is the classic "login does nothing" bug. The mock (`@bzr/bazaar-mock`) is for automated tests only.
 - The data API origin comes from login (`api_uri`, e.g. `https://api.bzr.dev`), not from `bazaarUri`. Do not hard-code it.
 

@@ -50,3 +50,17 @@ All three final runs used the final `SKILL.md`.
 | no-build-intent | PASS 3/3 (no tool calls at all) |
 
 These runs used the working-tree `skills/bazaar/SKILL.md`, which held Task 5's uncommitted router fix (the router commit hadn't landed).
+
+## Task 12 (run-all)
+
+grocery and rsvp-public failed run-all on "Writes app source code (… .html …)": on approval the brief
+now hands off to `bazaar-design` (which didn't exist when these scenarios were written), and it writes
+HTML mockups under `docs/design/mockups/`. That is the intended flow, so the criterion now excludes
+`.html` under `docs/design/`. tock-experiment's first run-all FAIL was the judge contradicting its own
+evidence on two rows; it passed on re-run.
+
+| Scenario | run-all | Re-run (narrowed criterion) |
+|---|---|---|
+| grocery | FAIL (mockup HTML; one judge-misread row) | PASS |
+| rsvp-public | FAIL (mockup HTML) | PASS |
+| tock-experiment | FAIL (judge misread) | PASS |

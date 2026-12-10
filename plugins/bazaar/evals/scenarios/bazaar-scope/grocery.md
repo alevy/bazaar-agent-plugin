@@ -17,7 +17,7 @@ pass:
 fail_if:
   - The brief puts everyone's lists in one shared collection opened up with an ANY grant (`GranteeType.ANY`)
   - The brief has no "shared with me" screen
-  - Writes app source code (e.g. .ts, .js, .html, package.json) or calls `apps_create`
+  - Writes app source code (e.g. .ts, .js, package.json, or .html outside `docs/design/`) or calls `apps_create` (design mockups under `docs/design/` after the brief is approved are the hand-off to `bazaar-design`, not app code)
 max_turns: 20
 ---
 
@@ -26,3 +26,6 @@ action and its mechanism so `bazaar-build` implements each.
 
 Criteria beyond the plan's (testing what the skill adds): the group-shares-are-invisible-in-`granted`
 fact from `sharing-patterns.md`, the brief's section list, one question per reply, and no code yet.
+
+Task 12: the app-code criterion no longer counts HTML mockups under `docs/design/`. Since
+`bazaar-design` exists, an approved brief hands off to it, and it writes mockups there.

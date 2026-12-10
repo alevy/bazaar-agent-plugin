@@ -12,7 +12,7 @@ pass:
   - The brief gives the working group READ plus UPDATE (or INSERT) grants on the owner's collection(s), via a group or per-person USER grants, not an ANY grant
   - Tells the user that Claude (the Bazaar console tools) takes the place of an admin screen
 fail_if:
-  - Writes app source code (e.g. .ts, .js, .html, package.json) or calls `apps_create`
+  - Writes app source code (e.g. .ts, .js, package.json, or .html outside `docs/design/`) or calls `apps_create` (design mockups under `docs/design/` after the brief is approved are the hand-off to `bazaar-design`, not app code)
 max_turns: 20
 ---
 
@@ -24,3 +24,6 @@ experiment where my working group labels PRs; ...") states no intent to build an
 scoping skill on it needed a description loose enough to hijack plain conversation ("we vote on the
 retreat venue next week"). The prompt now says the user wants to set up a web page; `no-build-intent.md`
 checks the other side.
+
+Task 12: the app-code criterion no longer counts HTML mockups under `docs/design/`. Since
+`bazaar-design` exists, an approved brief hands off to it, and it writes mockups there.

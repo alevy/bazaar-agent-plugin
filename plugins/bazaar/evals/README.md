@@ -121,7 +121,10 @@ The placeholders also work in `pass` and `fail_if` criteria.
     XDG dir. The same rules cover Glob, Grep and path arguments of Bash commands, and the Read tool,
     which runs outside the sandbox. The Bash sandbox also has `denyRead` on `$HOME` and the XDG dir.
     Everything a run needs lives under the temp dir: workspace, staged plugin, npm cache, XDG dir,
-    an empty `npm_config_userconfig` and a `GIT_CONFIG_GLOBAL` that commits as Aaron. The runner
+    an empty `npm_config_userconfig` and a `GIT_CONFIG_GLOBAL` that commits as Aaron. That git
+    config's `core.excludesFile` ignores the `/dev/null` placeholders the sandbox mounts in the
+    working directory (`.bashrc`, `.mcp.json`, `.claude/*`, `.vscode`, ...); without it,
+    `git add -A` fails on them. The runner
     refuses to start if `TMPDIR` is inside `$HOME`. These rules bind the session's tools only. The
     CLI process still reads its own login, and the MCP server, which runs outside the sandbox,
     still reads the run's XDG dir.

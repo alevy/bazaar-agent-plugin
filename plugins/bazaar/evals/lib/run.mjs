@@ -90,6 +90,9 @@ function outsideHome(p) {
   }
 }
 
+// Paths Claude Code's Bash sandbox covers with /dev/null placeholders in the working directory
+// (observed with 2.1.332, plus its protected-file list).
+const SANDBOX_PLACEHOLDERS = [".claude/", ".gitmodules", ".idea", ".vscode", ".gitconfig", ".bashrc", ".bash_profile", ".zshrc", ".zprofile", ".profile", ".zshenv", ".zlogin", ".zlogout", ".bash_login", ".bash_aliases", ".bash_logout", ".envrc", ".ripgreprc", ".mcp.json", ".claude.json", ".pnp.cjs", ".pnp.loader.mjs", ".pnp.js", ".pnp.data.json", ".pnpmfile.cjs", ".bunfig.toml", ".bazelrc", ".bazelversion", ".bazeliskrc", ".pre-commit-config.yaml", "lefthook.yml", ".lefthook.yml", "lefthook.yaml", ".lefthook.yaml", ".devcontainer.json", "pyrightconfig.json"];
 // The persona the seeded mock account belongs to.
 const USER = { email: "aaron@example.com", handle: "aaron", name: "Aaron" };
 
@@ -505,7 +508,11 @@ async function main() {
     writeFileSync(npmrc, "");
     // git must not read ~/.gitconfig (denied, and may name credential helpers); commits are Aaron's.
     const gitconfig = join(runDir, "gitconfig");
-    writeFileSync(gitconfig, "[user]\n\tname = Aaron\n\temail = aaron@example.com\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n");
+    // The Bash sandbox mounts placeholders (not regular files) for protected names such as
+    // .bashrc or .mcp.json in the working directory; `git add -A` fails on them, so ignore them.
+    const gitignore = join(runDir, "gitignore");
+    writeFileSync(gitignore, SANDBOX_PLACEHOLDERS.map((f) => `/${f}`).join("\n") + "\n");
+    writeFileSync(gitconfig, `[user]\n\tname = Aaron\n\temail = aaron@example.com\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n[core]\n\texcludesFile = ${gitignore}\n`);
     const env = claudeEnv({ npm_config_cache: npmCache, npm_config_userconfig: npmrc, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1", EVAL_STUB_LOG: stubLog });
     // PATH stubs: each fixtures/<stub>/ directory's files go first on PATH.
     if (sc.stubs?.length) {

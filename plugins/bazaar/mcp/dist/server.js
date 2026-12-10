@@ -34044,12 +34044,21 @@ var PastedTokenProvider = class {
     return me;
   }
   async startConnect() {
-    if (this.pending) return { status: "pending", url: await this.pending.ready, started: false };
+    if (this.pending) {
+      if (this.pending.checking) return { status: "checking" };
+      return { status: "pending", url: await this.pending.ready, started: false };
+    }
     const last = this.outcome;
     this.outcome = void 0;
-    if (last?.ok) return { status: "connected", me: last.me };
+    if (last?.ok) {
+      try {
+        return { status: "connected", me: await (await this.dashboard()).me() };
+      } catch (e) {
+        if (!(e instanceof BazaarToolError && (e.kind === "expired" || e.kind === "not_connected"))) throw e;
+      }
+    }
     const url3 = await this.beginCapture();
-    return last ? { status: "failed", message: last.message, url: url3 } : { status: "pending", url: url3, started: true };
+    return last && !last.ok ? { status: "failed", message: last.message, url: url3 } : { status: "pending", url: url3, started: true };
   }
   pendingConnectUrl() {
     return this.pending?.url;
@@ -34066,7 +34075,10 @@ var PastedTokenProvider = class {
         pending.url = c.url;
         pending.cancel = c.cancel;
         return c.token;
-      }).then((token) => this.connectWithToken(token)).then(
+      }).then((token) => {
+        pending.checking = true;
+        return this.connectWithToken(token);
+      }).then(
         (me) => void (this.outcome = { ok: true, me }),
         (e) => void (this.outcome = { ok: false, message: failureMessage(e) })
       ).finally(() => {
@@ -45896,6 +45908,8 @@ var register = (server2, { auth }) => {
     safe(async () => {
       const s = await auth.startConnect();
       switch (s.status) {
+        case "checking":
+          return text("Got the token \u2014 checking it with Bazaar; ask me again in a moment.");
         case "connected":
           return text(`Connected as ${s.me.name || s.me.id}.`);
         case "pending":
@@ -45915,17 +45929,16 @@ var register = (server2, { auth }) => {
       annotations: { title: "Who am I", readOnlyHint: true }
     },
     safe(async () => {
-      let dash;
+      let me;
       try {
-        dash = await auth.dashboard();
+        me = await (await auth.dashboard()).me();
       } catch (e) {
         const url3 = auth.pendingConnectUrl();
-        if (url3 && e instanceof BazaarToolError && e.kind === "not_connected") {
+        if (url3 && e instanceof BazaarToolError && (e.kind === "not_connected" || e.kind === "expired")) {
           return text(`Not connected yet: still waiting for the token page at ${url3}. Try again once the token has been pasted there.`);
         }
         throw e;
       }
-      const me = await dash.me();
       const orgs = me.orgs.length ? me.orgs.map((o) => `${o.name} (${o.id})`).join(", ") : "none";
       return text(`Name: ${me.name || "(none)"}
 Id: ${me.id}

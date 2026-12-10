@@ -106,17 +106,17 @@ const { id } = await bzr.permissions.create(
 ```
 
 - `PermissionType`: `READ INSERT UPDATE DELETE`. `GranteeType`: `USER` (needs a user id), `TEAM`, `ORG`, `GROUP` (each needs `granteeId`), `ANY` (any user of the app), `ADMINS` (admins of the database's owner). Wire values are lowercase strings (`"user"`, `"read"`).
-- A missing user/team/org grantee fails (`UserDoesNotExist` / `TeamDoesNotExist` / `OrgDoesNotExist`).
+- A missing USER, TEAM or ORG grantee always fails with `TeamDoesNotExist` (server source and docs), whatever the grantee type.
 - The optional second argument notifies USER/TEAM/ORG grantees: `createNotification` (dashboard notification), `sendMessage` (`NEVER` default, `ALWAYS`, `INVITE_ONLY` = email only if they don't use the app yet), `message` (<= 250 chars). Emails are capped at 100 recipients per hour and 300 per day per user and app; past that the grant still succeeds, without emails.
 - `bzr.permissions.list({ collectionName?, granteeType?, granteeId?, type? })` returns permissions you gave out, including built-in ones on reserved `_` collections (hide those in UI).
 - `bzr.permissions.delete(permissionId)` revokes; also removes the grantee's granted entry.
 
-**Links** (`bzr.permissions.links`): `create(template, description = "", limit = 1)`, `list({ collectionName?, type? })`, `subscribe(query, listener)`, `delete(linkId)`. `template` is `{ collectionName, types, filter? }`. `description` <= 30 chars. `limit` = redemptions allowed; `0` = unlimited. Returns `{ id, url, description, limit, users, permission }`; `users` lists who redeemed. A logged-in visitor opening `url` gets a USER permission and is sent to the app's registered URL. Each user redeems once.
-- Link URL is `<bazaarUri passed to BazaarApp>/l/<id>` per the SDK source (`sdk/src/api/permissions.ts`). Earlier notes said `<api_uri>/l/<id>`; the source uses the configured `bazaarUri`, which is another reason to set it explicitly.
+**Links** (`bzr.permissions.links`): `create(template, description = "", limit = 1)`, `list({ collectionName?, type? })`, `subscribe(query, listener)`, `delete(linkId)`. `template` is `{ collectionName, types, filter? }`. `description` <= 30 chars. `limit` = redemptions allowed; `0` = unlimited. Returns `{ id, url, description, limit, users, permission }`; `users` lists who redeemed. A logged-in visitor opening `url` gets a USER permission; a logged-out visitor sees a Bazaar login/sign-up page and is redeemed after. Each user redeems once; a used-up link shows an error on the Bazaar page. Redemption redirects to the app's homepage `url` field (as registered with `apps_create`/`apps_update`), NOT `loginRedirectUri`: after deploying, update the app `url` to the live site or redeemers land on localhost.
+- Link URL: on `bzr.permissions.links` the SDK builds `url` as `<bazaarUri passed to BazaarApp>/l/<id>`. Inside a context (`ctx.permissions.links.create`) it builds `url` from the context's data URI (e.g. `https://api.bzr.dev/l/<id>` on cloud), which is not a page. In a context, build the URL yourself as `<configured bazaarUri, e.g. https://cloud.bzr.dev> + "/l/" + link.id` and ignore `link.url`. The `/l/<id>` page is the Bazaar dashboard, not the API server.
 
 **Granted** (`bzr.permissions.granted`): what others gave *you* in this app. `list({ collectionName?, ownerId?, type? })` returns `{ id, ownerId, permission }[]`; `subscribe(query, listener)`; `delete(grantedId)` only removes your copy, not the owner's grant.
 
-**Groups** (`bzr.permissions.groups`): app-managed member lists, no plan needed. `create({ label, members })` (label <= 30 chars, at least one member) returns `{ id }`; `get(id)`, `list()`, `addMember(groupId, userId)`, `removeMember(groupId, userId)`, `delete(id)`. Grant with `GranteeType.GROUP`, or a `GranteeType.ANY` grant filtered with `{ groupId: { $in: "$groups" } }`. Removal takes effect at once.
+**Groups** (`bzr.permissions.groups`): app-managed member lists, no plan needed. `create({ label, members })` (label <= 30 chars, at least one member) returns `{ id }`; `get(id)`, `list()`, `addMember(groupId, userId)`, `removeMember(groupId, userId)`, `delete(id)`. Grant with `GranteeType.GROUP`, or a `GranteeType.ANY` grant filtered with `{ groupId: { $in: "$groups" } }`. Removal takes effect at once. `removeMember` refuses to remove the last member (`BadRequest`): delete the group instead.
 
 ## Contexts: someone else's data
 
@@ -149,7 +149,8 @@ catch (e) { if (e instanceof BazaarError && e.type === ErrorTypes.NoPermission) 
 | `CollectionDoesNotExist` | Reading a collection in someone else's database that isn't there (own collections are created lazily). |
 | `DatabaseDoesNotExist` | Owner has no database in this app yet (`isNoAppUserError`); user hasn't used the app. |
 | `AlreadyExists` | Duplicate doc id or collection name. |
-| `UserDoesNotExist` / `OrgDoesNotExist` / `TeamDoesNotExist` / `FileDoesNotExist` | Wrong id when granting, creating a context, or reading a file. Docs say `createContext` for a bad owner throws `TeamDoesNotExist`. |
+| `TeamDoesNotExist` | A USER, TEAM or ORG grantee, or a `createContext` owner, that doesn't exist (this one type is used for all of them). |
+| `UserDoesNotExist` / `OrgDoesNotExist` / `FileDoesNotExist` | Wrong id from `social.getUser`, org calls, or reading a file. |
 | `NoSpace` | Owner's storage full. |
 | `RequestLimit` | Too many calls (e.g. over 1200 a minute) or subscriptions. |
 | `LimitReached` | A plan limit. |

@@ -96,6 +96,8 @@ Invite link  (edit, up to 5 people)
 - A link covers one collection. For a list plus its items, create two links, or keep everything the link should open in one collection.
 - Expecting the SDK to "accept" the link (no call exists: opening the URL while logged in redeems it and sends the person to the app).
 - Not offering a way to turn the link off.
+- Inside a context, `link.url` is wrong (it points at the API host): build `<bazaarUri>/l/<link.id>` yourself.
+- Redeemers are sent to the app's registered `url`, not `loginRedirectUri`: after deploying, update it to the live site.
 - A description over 30 characters (`BadRequest`).
 
 **Test:** A creates the link. B (signed in) opens the URL, lands in the app, and the list appears under "Shared with me". A third visitor with `limit` 1 is refused. A deletes the link: it stops working for new visitors (people who already redeemed keep access until the grant is revoked).
@@ -127,7 +129,8 @@ Shared with Household: Groceries, Chores
 - Creating a group with no members.
 - Expecting org/team members who aren't admins to create collections or permissions (an admin must open the app first).
 - Granting to a group without a `filter` (shares the whole collection).
-- Per the docs, a granted entry is created only for USER, TEAM and ORG grantees. A GROUP (or `ANY`) grant does not appear in `granted.list`, so a member's "Shared with me" screen will not find it. Give members the owner's id another way (e.g. also create a per-member USER grant with a notification) and confirm with the two-account test.
+- Per the server source (`server/api/permissions.ts:137-140`), GROUP and ANY grants create no granted entry, so a member's "Shared with me" screen will not find them via `granted.list`. Give members the owner's id another way: a per-member USER grant used only as a pointer (READ on a small `memberships`/`invites` doc carrying the owner id, deleted together with `removeMember`), or put the owner id in the invite URL. Any full-access USER grant must also be revoked when the member is removed, or removal won't take access away.
+- `removeMember` refuses to remove the last member (`BadRequest`).
 
 **Test:** A makes a group with B, grants it a list. B sees it. A removes B from the group: it disappears for B immediately.
 
@@ -139,10 +142,11 @@ Shared with Household: Groceries, Chores
 
 ```ts
 const mine = await bzr.permissions.granted.list({ collectionName: "lists" });
-// each: { id, ownerId, permission }, where permission.filter says which doc
-const ctx = await bzr.createContext({ ownerId: g.ownerId });
-const list = await ctx.collection<List>("lists").getOne(g.permission.filter?.id as string);
-await ctx.collection("items").getAll({ listId: list?.id });
+for (const g of mine) { // { id, ownerId, permission }; permission.filter says which doc
+  const ctx = await bzr.createContext({ ownerId: g.ownerId });
+  const list = await ctx.collection<List>("lists").getOne(g.permission.filter?.id as string);
+  await ctx.collection("items").getAll({ listId: list?.id });
+}
 ```
 
 Use `bzr.permissions.granted.subscribe` to show new shares live, and `ctx.close()` when leaving the list.
@@ -232,7 +236,7 @@ A shared grocery list manager anyone can use. Collections in each user's own dat
 | Create and use my lists | 1 Private | `bzr.collection("lists")` and `"items"`; no grants |
 | Share a list with Sam (view or edit) | 2 Specific people | `permissions.create` on `lists` with `filter: { id }` and on `items` with `filter: { listId }`; revoke with `permissions.delete` |
 | Send an invite link in a text message | 3 Link | `links.create` per collection (list and items), limit 1 to 5, `links.delete` to turn off |
-| Share with the household | 4 Group | `groups.create` plus `GranteeType.GROUP` grants on both collections; members will not see it in `granted.list`, so also give each member a USER grant (or share the owner id) |
+| Share with the household | 4 Group | `groups.create` plus `GranteeType.GROUP` grants on both collections; members will not see it in `granted.list`: give each member a pointer (READ on a small `memberships` doc with the owner id, deleted on `removeMember`) or put the owner id in the invite URL; revoke any full USER grant on removal |
 | See lists shared with me | 5 Shared with me | `granted.list` and `granted.subscribe`, then `createContext({ ownerId })` |
 
 Implementation order: private lists, then "Shared with me" (so any grant can be seen), then share dialog (people), then links, then groups. For each grant, the share dialog shows the plain-language result ("Sam can edit Groceries and its items") and a Remove button that calls `permissions.delete`, so granting and revoking are always visible together.

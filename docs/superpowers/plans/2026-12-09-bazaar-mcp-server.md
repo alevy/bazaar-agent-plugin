@@ -18,7 +18,7 @@ The dashboard JWT is captured through a one-time local paste page. App tokens co
 
 **Spec:** `docs/superpowers/specs/2026-12-09-bazaar-claude-integration-design.md`
 
-**Bazaar source reference:** a shallow clone of `github.com/bzr-sys/bazaar`. Key files: `server/routes/api.ts` (Socket.IO event names), `server/controllers/apps.ts`, `server/controllers/oauth2.ts`, `server/middleware/auth.ts`, `sdk/src/auth/index.ts`, `sdk/src/api/connection.ts`.
+**Bazaar source reference:** a shallow clone of `github.com/bzr-sys/bazaar` at `/tmp/claude-1000/-home-alevy-hack-scratch-bzrai/55ac2327-2284-4e10-b77f-c82fd76a0b4a/scratchpad/src/bazaar` (read-only). Live-confirmed wire facts: `docs/superpowers/spike-findings.md`. Key files: `server/routes/api.ts` (Socket.IO event names), `server/controllers/apps.ts`, `server/controllers/oauth2.ts`, `server/middleware/auth.ts`, `sdk/src/auth/index.ts`, `sdk/src/api/connection.ts`.
 
 ## Global Constraints
 
@@ -76,7 +76,7 @@ The dashboard JWT is captured through a one-time local paste page. App tokens co
         server.ts                     builds McpServer, registers tools
         main.ts                       stdio entry
       test/
-        fake-bazaar.ts                in-process fake: HTTP routes + Socket.IO server
+        mock-bazaar.ts                starts @bzr/bazaar-mock on a free port; devLogin()
         *.test.ts
 spike/                                throwaway scripts (Task 0), not shipped
 docs/superpowers/spike-findings.md
@@ -173,10 +173,11 @@ Throwaway. It confirms the wire details every later task depends on. Needs the h
 ### Task 3: HTTP layer, dashboard client, PKCE, test fake
 
 **Files:**
-- Create: `src/bazaar-client/{http.ts,dashboard.ts,pkce.ts,types.ts}`, `test/fake-bazaar.ts`
+- Create: `src/bazaar-client/{http.ts,dashboard.ts,pkce.ts,types.ts}`, `test/mock-bazaar.ts`
 - Test: `test/dashboard.test.ts`
 
-**Interfaces** (adjust field names to `spike-findings.md`):
+**Interfaces** (confirmed live — see `docs/superpowers/spike-findings.md`):
+- Wire facts: whoami is `GET /api/v1/users` (no orgs in it); orgs from `GET /api/v1/organizations`. `oauth2/authorize` takes a **JSON** body `{client_id, redirect_uri, response_type:"code", state, code_challenge, code_challenge_method:"S256"}` and returns HTTP 200 with either `{data:{authorizationCode,…}}` or `{error:{message}}`. `oauth2/token` is form-encoded and returns `{access_token, refresh_token, api_uri}`; `dataUri = api_uri ?? baseUrl`.
 - Produces:
   - `type App = { id: string; name: string; url: string; redirectUris: string[]; ownerId: string; ownerType: "user" | "org" }`
   - `type Me = { id: string; name: string; email?: string; orgs: { id: string; name: string }[] }`
@@ -190,7 +191,7 @@ Throwaway. It confirms the wire details every later task depends on. Needs the h
     - `deleteApp(id: string): Promise<void>`
     - `authorizeApp(appId: string, redirectUri: string): Promise<{ token: string; dataUri: string; expiresAt?: number }>`. Generates PKCE, calls `/api/v1/oauth2/authorize`, then `/api/v1/oauth2/token` (form-encoded).
   - `pkce(): Promise<{ verifier: string; challenge: string }>`
-  - `test/fake-bazaar.ts`: `startFakeBazaar(opts?): Promise<{ url: string; validToken: string; state: FakeState; setTokenRevoked(): void; close(): Promise<void> }>`. It implements the routes above plus the Socket.IO events Task 6 needs, holding state in memory. It is a fallback only: use the mock server instead if Task 0 showed it covers these routes.
+  - `test/mock-bazaar.ts`: `startMockBazaar(): Promise<{ url: string; devLogin(email: string): Promise<string>; close(): Promise<void> }>`. Spawns the `bzr` bin from devDependency `@bzr/bazaar-mock` with `-p <free port>`, waits until `GET /api/v1/apps` answers (401 is fine), and `devLogin` calls `POST /api/v1/auth/dev-login {email, handle, name}` → `{token}`. One mock per test file (`beforeAll`). Token revocation is simulated with a syntactically valid but wrong token (e.g. the real token with its last char changed). **Spike finding: the mock serves every route and event this plan uses — no hand-written fake.**
 - Error mapping in `http.ts`:
   - 401 → `expired`
   - 403 profile-incomplete → `bad_request`, with the detail "finish your Bazaar profile at cloud.bzr.dev"
@@ -198,13 +199,14 @@ Throwaway. It confirms the wire details every later task depends on. Needs the h
   - 429 → `rate_limited`
   - fetch failure → `network`
 
-- [ ] **Step 1:** Write tests against `startFakeBazaar()`:
+- [ ] **Step 1:** Write tests against `startMockBazaar()`:
   - `createApp` then `listApps` includes it.
   - `updateApp` replaces `redirectUris`.
   - `deleteApp` then `getApp` throws `not_found`.
-  - `authorizeApp` returns a token the fake's Socket.IO accepts, and the fake saw a valid S256 `code_challenge` matching the `code_verifier`.
-  - After `setTokenRevoked()`, every method throws kind `expired`.
-  - **Review Focus 4:** for every thrown error in these tests, `String(err)`, `err.detail` and `userMessage(err)` do not contain `validToken`.
+  - `authorizeApp` returns `{token, dataUri}` and a `socket.io-client` connection to `dataUri` with that token connects.
+  - `pkce()` unit test: `challenge === base64url(sha256(verifier))`, verifier 43–128 chars.
+  - With a wrong token, every method throws kind `expired`.
+  - **Review Focus 4:** for every thrown error in these tests, `String(err)`, `err.detail` and `userMessage(err)` do not contain the token.
 - [ ] **Step 2:** Run and expect failures.
 - [ ] **Step 3:** Implement `http.ts` (with redaction of the token from any message), `pkce.ts` (node:crypto, base64url) and `dashboard.ts`, using routes and fields from `spike-findings.md`.
 - [ ] **Step 4:** Run and expect PASS.
@@ -219,7 +221,7 @@ Throwaway. It confirms the wire details every later task depends on. Needs the h
 - Test: `test/pasted-token.test.ts`
 
 **Interfaces:**
-- Consumes: `DashboardClient` (Task 3) and the credentials functions (Task 2).
+- Consumes: `DashboardClient` (Task 3), the credentials functions (Task 2), and `startMockBazaar` (Task 3) for tests.
 - Produces:
   - `interface AuthProvider { dashboard(): Promise<DashboardClient>; appSession(appId: string): Promise<{ token: string; dataUri: string }>; connect(): Promise<Me>; disconnect(): Promise<void> }`
   - `class PastedTokenProvider implements AuthProvider`:
@@ -229,7 +231,7 @@ Throwaway. It confirms the wire details every later task depends on. Needs the h
     - When the dashboard token is missing, it throws `not_connected`.
     - When a cached app token is rejected, it re-authorizes once, then rethrows.
 
-- [ ] **Step 1:** Tests, with a fake `captureToken` and the Task 3 fake server:
+- [ ] **Step 1:** Tests, with a fake `captureToken` returning a mock dev-login token:
   - `connect` saves credentials and returns the name.
   - `connect` with an invalid token throws `expired` and saves nothing.
   - `appSession` caches: the second call makes no authorize request.
@@ -272,7 +274,7 @@ Throwaway. It confirms the wire details every later task depends on. Needs the h
 - Create: `src/bazaar-client/data.ts`, extend `types.ts`
 - Test: `test/data.test.ts`
 
-**Interfaces** (event names from `server/routes/api.ts`; payload shapes from `spike-findings.md`):
+**Interfaces** (event names from `server/routes/api.ts`; payload shapes confirmed live in `spike-findings.md`). Wire facts: enum values are lowercase strings (`"any"`, `"read"`); `links:create` returns no URL — build it as `dataUri + "/l/" + id`; error acks are `{error:{type,message}}` with AlreadyExists = 6.
 - Produces:
   - `type Filter = Record<string, unknown>` (SDK filter syntax, passed through)
   - `type GranteeType = "user" | "team" | "org" | "group" | "any" | "admins"`
@@ -302,13 +304,13 @@ Throwaway. It confirms the wire details every later task depends on. Needs the h
   - **Error handling:** a reply with `{error:{type,message}}` throws `BazaarToolError(fromBazaarErrorType(type), message)`. A socket `connect_error` on auth throws `expired`. Each emit times out after 15 s with `network`.
   - **Owner contexts:** when `ownerId` is given, it emits `v1:createContext` first, once per owner per connection.
 
-- [ ] **Step 1:** Tests against the fake (or the mock, per Task 0):
+- [ ] **Step 1:** Tests against `startMockBazaar()` (Task 3) with an app created via `DashboardClient` and a session from `authorizeApp`:
   - Insert, then `getAll` with filter `{ status: { $eq: "open" } }` returns only matches.
   - A duplicate `insertOne` throws `already_exists`.
   - `permissionsCreate`, then `permissionsList` includes it, and after `permissionsDelete` it's gone.
   - `linksCreate` returns a URL.
-  - A revoked app token makes `connect` throw `expired`.
-  - With `ownerId`, `v1:createContext` is emitted once across two calls.
+  - A wrong app token makes `connect` throw `expired`.
+  - With `ownerId`, `v1:createContext` is emitted once across two calls (unit test with a stubbed socket).
 - [ ] **Step 2:** Run, then implement.
 - [ ] **Step 3:** Run, expect PASS, then commit: `feat(mcp): Socket.IO data API client`.
 
@@ -338,7 +340,7 @@ Throwaway. It confirms the wire details every later task depends on. Needs the h
   - read-only: `whoami`, `apps_list`, `apps_get`
   - destructive: `apps_delete`
 
-- [ ] **Step 1:** Tests use `InMemoryTransport` + the MCP `Client` against `buildServer(new PastedTokenProvider({captureToken: async () => fake.validToken}))` and the fake:
+- [ ] **Step 1:** Tests use `InMemoryTransport` + the MCP `Client` against `buildServer(new PastedTokenProvider({captureToken: async () => token}))`, where `token` comes from `mock.devLogin(...)` and `BAZAAR_URL` points at the mock:
   - `listTools` contains exactly the 7 names above with the stated annotations.
   - `apps_create`, then `apps_list` includes it.
   - `apps_update` with `addRedirectUris` merges without duplicates.

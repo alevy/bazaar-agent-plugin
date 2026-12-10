@@ -135,6 +135,13 @@ export class DataClient {
     await this.call("v1:collection:deleteOne", { collectionName: c, docId: id }, ownerId);
   }
 
+  /** Deletes every doc in the collection matching `filter` (all docs when omitted). */
+  async deleteAll(c: string, filter?: Filter, ownerId?: string): Promise<void> {
+    const payload: Record<string, unknown> = { collectionName: c };
+    if (filter !== undefined) payload.filter = filter;
+    await this.call("v1:collection:deleteAll", payload, ownerId);
+  }
+
   async permissionsList(o: { collectionName?: string } = {}): Promise<Permission[]> {
     const query = o.collectionName ? { collectionName: o.collectionName } : {};
     return (await this.call("v1:permissions:list", { query })).data ?? [];

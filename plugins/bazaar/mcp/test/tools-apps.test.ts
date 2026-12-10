@@ -49,10 +49,10 @@ async function setup() {
 }
 
 describe("tools", () => {
-  it("lists exactly the 7 tools with annotations", async () => {
+  it("lists the account and apps tools with annotations", async () => {
     const { client } = await setup();
     const tools = (await client.listTools()).tools;
-    expect(tools.map((t) => t.name).sort()).toEqual(
+    expect(tools.map((t) => t.name).filter((n) => !n.startsWith("collection")).sort()).toEqual(
       ["apps_create", "apps_delete", "apps_get", "apps_list", "apps_update", "bazaar_connect", "bazaar_whoami"].sort(),
     );
     const by = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));

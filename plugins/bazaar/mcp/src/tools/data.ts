@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, relative, resolve, isAbsolute } from "node:path";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import type { DataClient } from "../bazaar-client/data.js";
 import type { Doc, Filter } from "../bazaar-client/types.js";
@@ -17,7 +18,13 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 /** True when `p` (resolved, normalized) is the config directory or inside it. */
 export function insideConfigDir(p: string): boolean {
   const rel = relative(resolve(config().configDir), resolve(p));
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return rel === "" || !(rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel));
+}
+
+/** Expands a leading `~` and resolves against the current directory. */
+export function resolvePath(p: string): string {
+  if (p === "~" || p.startsWith("~/") || p.startsWith("~" + sep)) p = homedir() + p.slice(1);
+  return resolve(p);
 }
 
 /** RFC 4180 field quoting. */
@@ -100,28 +107,31 @@ export const register: ToolModule = (server, ctx) => {
       annotations: { title: "Insert documents", readOnlyHint: false, destructiveHint: false },
     },
     safe(async (a) => {
-      const res = await withData(ctx, a.appId, async (d) => {
-        let created = false;
-        if (!(await d.collectionsList(a.ownerId)).includes(a.collection)) {
-          await d.collectionsCreate(a.collection, a.ownerId);
-          created = true;
+      // State lives outside withData so a retry after an expired token resumes where it stopped.
+      const res = { created: false, checked: false, inserted: [] as string[], failed: [] as { index: number; id?: string; error: string; kind?: string }[] };
+      let next = 0;
+      await withData(ctx, a.appId, async (d) => {
+        if (!res.checked) {
+          if (!(await d.collectionsList(a.ownerId)).includes(a.collection)) {
+            await d.collectionsCreate(a.collection, a.ownerId);
+            res.created = true;
+          }
+          res.checked = true;
         }
-        const inserted: string[] = [];
-        const failed: { index: number; id?: string; error: string; kind?: string }[] = [];
-        for (const [index, doc] of a.docs.entries()) {
+        for (; next < a.docs.length; next++) {
+          const doc = a.docs[next]!;
           try {
-            inserted.push(await d.insertOne(a.collection, doc as Doc, a.ownerId));
+            res.inserted.push(await d.insertOne(a.collection, doc as Doc, a.ownerId));
           } catch (e) {
             if (e instanceof BazaarToolError && e.kind === "expired") throw e;
-            failed.push({
-              index,
+            res.failed.push({
+              index: next,
               ...(typeof doc.id === "string" ? { id: doc.id } : {}),
               error: userMessage(e),
               ...(e instanceof BazaarToolError ? { kind: e.kind } : {}),
             });
           }
         }
-        return { created, inserted, failed };
       });
       let summary = `Inserted ${res.inserted.length} of ${a.docs.length}`;
       if (res.failed.length) {
@@ -161,12 +171,14 @@ export const register: ToolModule = (server, ctx) => {
       if ((a.ids === undefined) === (a.filter === undefined)) {
         throw new BazaarToolError("bad_request", "pass exactly one of `ids` or `filter`");
       }
+      let nextId = 0;
+      let done = 0;
+      const failed: string[] = [];
       const out = await withData(ctx, a.appId, async (d) => {
         if (a.ids) {
           if (!a.confirm) return `Would delete ${plural(a.ids.length, "document")} from \`${a.collection}\` by id. Nothing was changed. Call again with confirm: true to delete.`;
-          let done = 0;
-          const failed: string[] = [];
-          for (const id of a.ids) {
+          for (; nextId < a.ids.length; nextId++) {
+            const id = a.ids[nextId]!;
             try {
               await d.deleteOne(a.collection, id, a.ownerId);
               done++;
@@ -179,7 +191,7 @@ export const register: ToolModule = (server, ctx) => {
         }
         let count = 0;
         for (let off = 0; ; off += PAGE) {
-          const got = (await page(d, a.collection, a.filter, off, PAGE, a.ownerId)).length;
+          const got = (await page(d, a.collection, a.filter, off, PAGE, a.ownerId, { id: "asc" })).length;
           count += got;
           if (got < PAGE) break;
         }
@@ -202,12 +214,12 @@ export const register: ToolModule = (server, ctx) => {
         collection,
         filter,
         format: z.enum(["json", "csv"]),
-        path: z.string().min(1).describe("Destination file; parent directories are created"),
+        path: z.string().min(1).describe("Destination file, absolute or starting with ~; parent directories are created"),
       },
       annotations: { title: "Export collection", readOnlyHint: true },
     },
     safe(async (a) => {
-      const target = resolve(a.path);
+      const target = resolvePath(a.path);
       if (insideConfigDir(target)) throw new BazaarToolError("bad_request", "refusing to write inside the Bazaar MCP config directory");
       const docs = await withData(ctx, a.appId, async (d) => {
         const all: Doc[] = [];

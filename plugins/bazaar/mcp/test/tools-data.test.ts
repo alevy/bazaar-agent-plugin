@@ -61,6 +61,7 @@ describe("data tools", () => {
     expect(out.inserted).toHaveLength(29);
     expect(out.failed).toHaveLength(1);
     expect(out.failed[0]).toMatchObject({ index: 4, id: "d4" });
+    expect(out.failed[0].kind).toBe("already_exists");
     expect(out.failed[0].error).toMatch(/already exists/i);
     expect(r.text).toContain("Inserted 29 of 30; 1 failed (already exist)");
     expect((await call("collections_list", { appId })).text).toContain(c);

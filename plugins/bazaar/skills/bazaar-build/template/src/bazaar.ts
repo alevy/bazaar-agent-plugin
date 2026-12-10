@@ -3,10 +3,13 @@ import config from "../bazaar.json";
 
 // bazaarUri is always set explicitly: in dev the SDK would otherwise default to the mock.
 export const bzr = new BazaarApp({
-  appId: config.appId,
+  appId: import.meta.env.VITE_BAZAAR_APP_ID || config.appId,
   loginRedirectUri: window.location.origin + import.meta.env.BASE_URL,
-  bazaarUri: import.meta.env.VITE_BAZAAR_URI ?? "https://cloud.bzr.dev",
+  bazaarUri: import.meta.env.VITE_BAZAAR_URI || "https://cloud.bzr.dev",
 });
+
+/** The owner's user id, set only in the local test copy (VITE_OWNER_ID), for owner-operated apps. */
+export const OWNER_ID: string | undefined = import.meta.env.VITE_OWNER_ID;
 
 /** Shows a login button until the user is logged in, then calls onReady (once per login). */
 export function requireLogin(onReady: () => void): void {

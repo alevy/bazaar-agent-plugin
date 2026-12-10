@@ -23,22 +23,64 @@ c.appId="test"; fs.writeFileSync("bazaar.json", JSON.stringify(c,null,2)+"\n");'
 ok "copied template, appId=test"
 
 npm install --no-audit --no-fund --loglevel=error
+
+# Pinned mock (the version the MCP server uses), not unpinned npx.
+BZR="$HERE/../mcp/node_modules/@bzr/bazaar-mock/dist/mock.js"
+[ -f "$BZR" ] || fail "mock not installed at $BZR (run npm install in plugins/bazaar/mcp)"
+free_port() { node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})'; }
+# Waits for a URL to answer; fails if the process died (port conflict) or the wait times out.
+wait_for() { # url pid log
+  for _ in $(seq 1 60); do
+    kill -0 "$2" 2>/dev/null || { cat "$3" >&2; fail "process for $1 exited early (port conflict?)"; }
+    curl -s -o /dev/null "$1" && return 0
+    sleep 0.5
+  done
+  cat "$3" >&2; fail "timed out waiting for $1"
+}
+
+MOCK_PORT=$(free_port)
+DEV_PORT=$(free_port)
+PREVIEW_PORT=$(free_port)
+
+# A development env file that points at the mock. The production build must ignore it.
+cat >"$WORK/app/.env.development.local" <<EOF
+VITE_BAZAAR_APP_ID=local-demo
+VITE_BAZAAR_URI=http://localhost:$MOCK_PORT
+VITE_OWNER_ID=owner-1
+EOF
+
 BASE_PATH=/demo/ npm run build
 grep -q '/demo/assets/' dist/index.html || fail "dist/index.html does not reference /demo/assets/"
 ok "build output uses /demo/assets/"
+if grep -rE 'local-demo|127\.0\.0\.1|localhost:' dist >/dev/null; then fail "production build contains test ids or local addresses"; fi
+grep -rq 'cloud.bzr.dev' dist || fail "production build lacks the cloud bazaarUri"
+ok "production build has no local-demo / 127.0.0.1 / localhost: and uses cloud.bzr.dev"
 
-# Serve the build with the mock for the Bazaar API.
-# setsid: own process group per server, so cleanup also kills the npx children.
-setsid bash -c 'cd "$1" && exec npx --yes @bzr/bazaar-mock -i test -u http://localhost:5173 -p 3377' _ "$WORK/app" >"$WORK/mock.log" 2>&1 &
-PIDS+=($!)
-VITE_BAZAAR_URI=http://localhost:3377 setsid bash -c 'cd "$1" && exec npx vite preview --port 5173 --strictPort' _ "$WORK/app" >"$WORK/preview.log" 2>&1 &
-PIDS+=($!)
-for _ in $(seq 1 60); do
-  curl -s -o /dev/null "http://localhost:5173/demo/" && break
-  sleep 0.5
-done
-# vite preview serves under its base path; "/" redirects or 404s, so check /demo/ (the root URL of the app).
-code=$(curl -s -o "$WORK/index.out" -w '%{http_code}' http://localhost:5173/demo/)
+# setsid: own process group per server, so cleanup also kills children.
+setsid node "$BZR" -i local-demo -u "http://localhost:$DEV_PORT" -p "$MOCK_PORT" \
+  -r "http://localhost:$DEV_PORT/" -r "http://127.0.0.1:$DEV_PORT/" -r "http://dana.localhost:$DEV_PORT/" \
+  >"$WORK/mock.log" 2>&1 &
+MOCK_PID=$!; PIDS+=($MOCK_PID)
+wait_for "http://localhost:$MOCK_PORT/" "$MOCK_PID" "$WORK/mock.log"
+ok "mock up on $MOCK_PORT"
+
+# Dev server, reached as a test person's address.
+DEV_PORT=$DEV_PORT setsid npx vite --port "$DEV_PORT" --strictPort >"$WORK/dev.log" 2>&1 &
+DEV_PID=$!; PIDS+=($DEV_PID)
+wait_for "http://localhost:$DEV_PORT/" "$DEV_PID" "$WORK/dev.log"
+code=$(curl -s -o "$WORK/dev.out" -w '%{http_code}' -H "Host: dana.localhost:$DEV_PORT" "http://localhost:$DEV_PORT/")
+[ "$code" = 200 ] || { cat "$WORK/dev.log"; fail "dev server returned $code for Host dana.localhost"; }
+grep -qi '<title>Bazaar App</title>' "$WORK/dev.out" || fail "dev page lacks app title"
+ok "dev server answers as dana.localhost (200, title present)"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example.com:$DEV_PORT" "http://localhost:$DEV_PORT/")
+[ "$code" = 403 ] || fail "dev server should reject a foreign Host (got $code)"
+ok "dev server rejects foreign Host"
+
+# Serve the BASE_PATH build with the mock for the Bazaar API.
+VITE_BAZAAR_URI="http://localhost:$MOCK_PORT" setsid npx vite preview --port "$PREVIEW_PORT" --strictPort >"$WORK/preview.log" 2>&1 &
+PREVIEW_PID=$!; PIDS+=($PREVIEW_PID)
+wait_for "http://localhost:$PREVIEW_PORT/demo/" "$PREVIEW_PID" "$WORK/preview.log"
+code=$(curl -s -o "$WORK/index.out" -w '%{http_code}' "http://localhost:$PREVIEW_PORT/demo/")
 [ "$code" = 200 ] || { cat "$WORK/preview.log"; fail "GET /demo/ returned $code"; }
 grep -qi '<title>Bazaar App</title>' "$WORK/index.out" || fail "page lacks app title"
 ok "preview serves the app (200, title present)"

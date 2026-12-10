@@ -30,3 +30,20 @@ Changes between rounds:
 2. The `bazaar-debug` fallback now says to call `apps_get` with the `appId` from `bazaar.json`, not `apps_list`.
 
 The final GREEN runs used the final `SKILL.md`, except that new-idea ran before the change in round 3, which touched only the debug fallback line.
+
+## Fix round 1 (review)
+
+Changes:
+- The description is scoped: new ideas in an empty or non-project folder, any mention of Bazaar, or "my app" in a folder with `bazaar.json`.
+- Step 1 now looks for `bazaar.json` and stops using the skill in an existing non-Bazaar project. The "no `ls` before `bazaar_whoami`" rule is gone, and the criteria are relaxed to match.
+- Stage fallbacks moved to `references/stage-first-steps.md`.
+- The message that ends the turn must carry the connect link and the next stage's first question.
+- Scenarios:
+  - New negative scenario `not-bazaar-project`: Next.js/NextAuth fixture `fixtures/next-app`.
+  - Ordering criterion added to new-idea: link text before the first `waitSeconds` call.
+
+| Scenario | Result | Notes |
+|---|---|---|
+| not-bazaar-project (new) | PASS 3/3 | no `bazaar_whoami`/`bazaar_connect` call; read the NextAuth route |
+| resume-deployed | PASS 4/4 | `bazaar_whoami` then `apps_get` |
+| new-idea | FAIL 1 of 6: ordering | All other criteria PASS. The link appears in the final message, after the waits (30 s + 120 s). See bazaar-connect/RESULTS.md for why. |

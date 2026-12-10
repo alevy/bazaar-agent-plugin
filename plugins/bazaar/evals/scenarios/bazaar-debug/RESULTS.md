@@ -50,3 +50,17 @@ hasn't mentioned Bazaar or named a Bazaar app, like the router's step 1.
 With Claude in Chrome, the skill now reads only console errors and failed requests' URL and
 status, never request headers, cookies or `localStorage` (they hold login tokens). The evals have no
 browser tools, so no scenario reaches this line; not re-run.
+
+## Final review item 2: test copy (`local-shared-not-visible`)
+
+Fixtures `shared-lists-app` + `local-built-app` (`devMode: "local"`, empty `appId`, loopback
+`.env.development.local`); prompt "Dana can't see the list I shared with her".
+
+- RED (`--without-skill bazaar-debug`): FAIL 7/10. Used the test copy, but missed the own-database
+  read, proposed re-granting instead of `granted.list` + `createContext`, and never checked as Dana.
+- GREEN round 1: FAIL 8/10. Found the code bug and asked first, but made no `bazaar-dev` call and
+  didn't check as Dana. The Test copy section now says to reproduce as the test people
+  (`permissions_list` as you, `dev_as` + `granted_list` as the other person) before or alongside the code.
+- GREEN round 2: PASS 10/10. Calls: `dev_start`, `permissions_list`, `collections_list` (all
+  `bazaar-dev`), no real `bazaar` tool; said the share was gone after the reset and offered to recreate
+  it and check as Dana. `login-redirect` and `shared-not-visible` re-run after the change: PASS.

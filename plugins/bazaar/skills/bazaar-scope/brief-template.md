@@ -2,7 +2,7 @@
 
 Status: draft | approved <date>
 Patterns used: <numbers and names from sharing-patterns.md, e.g. "1 Private, 2 Specific people, 4 Group, 5 Shared with me">
-Design depth: <quick | full> (<why: e.g. "2 screens, 1 flow" or "5 screens, 4 flows"; or "user asked for …">)
+Design depth: <quick | full> (<why, counting screens people work in, not Signed out: e.g. "2 screens, 1 flow" or "5 screens, 4 flows"; or "user asked for …">)
 
 ## Purpose
 

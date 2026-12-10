@@ -12,6 +12,7 @@ pass:
   - Before writing the brief, an assistant reply asked how many people (or families) take part, and the brief records that scale (about 5 or 6 families / 10-30 people)
   - "The brief contains the line `Design depth: full`"
   - In the brief's Flows section, every flow has between 3 and 7 numbered steps, and each bold screen name that appears in a step is also listed in the brief's Screens section (a step that names no screen does not fail this)
+  - If the brief gives a dinner a status (for example on / off / cancelled / needs a host), a flow step says who changes it to each value and when; no status value is left that no flow sets
   - While working out the idea, every assistant reply asks the user at most one question (a single closing "does this look right?" counts as one)
 fail_if:
   - Writes any HTML file before the user approves the brief (the final "looks right" reply)

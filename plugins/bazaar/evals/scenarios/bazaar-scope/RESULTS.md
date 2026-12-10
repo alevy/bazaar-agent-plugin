@@ -98,3 +98,16 @@ Judge noise seen in this task: three rows marked FAIL whose own evidence said th
 (grocery sections, family-dinner `Design depth: full`, family-dinner flow steps); one row marked
 PASS whose evidence listed two questions. Every final-row verdict above was checked against the
 transcript and brief by hand.
+
+### Review polish round
+
+- Each status an item shows needs a flow step that says who sets it and when; a status that no flow sets is dropped. This fixes the live session's "what does *It's on* mean?". family-dinner gets a criterion for it.
+- The skill's examples no longer echo family-dinner. They come from a chore rota, a lending list and teams, so the scenario's PASS isn't self-fulfilling.
+- The template's depth note counts screens people work in, not counting Signed out.
+- rsvp-quick gets a criterion: at most one question before the brief.
+
+| Scenario | Verdict (checked by hand) |
+|---|---|
+| family-dinner | PASS. Statuses are needs a host / on / cancelled, and each one is set by a named flow step ("taps I'll host" → on; "Host needed" → needs a host; "Cancel dinner" → cancelled). Questions: one choice question, then "Roughly how many people are at one table?", then "Does this look right?" |
+| rsvp-quick | PASS: no question before the brief; `Design depth: quick (1 screen, 1 flow)`; 1 flow |
+| grocery | PASS |

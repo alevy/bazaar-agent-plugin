@@ -22,6 +22,7 @@ Run shell commands one at a time (no `&&` chains or `cat` of many files: use the
 1. Read `docs/brief.md`, `docs/design/style.md` (and the mockups or wireframes it lists, if any), and `bazaar.json`.
    - No brief, no `bazaar.json`, and the user hasn't mentioned Bazaar: it isn't a Bazaar project. Stop using this skill and help with their project as it is; don't call any Bazaar tool.
    - No brief and no `bazaar.json`, but the user wants a Bazaar app: not ready to build. Say so in one line and hand off to `bazaar:bazaar-scope`.
+   - No brief and not built (`bazaar.json` without `"built": true` and without a real `appId`, e.g. one holding only `devMode`): the idea hasn't been worked out yet. Say so in one line and hand off to `bazaar:bazaar-scope`; don't call `dev_start` or `apps_create`.
    - Brief, `look-*.html` mockups in `docs/design/mockups/`, but no `docs/design/style.md`: the user hasn't picked a look yet. Hand back to `bazaar:bazaar-design` to ask which one; don't build.
    - Brief and no design at all: build with the template's plain style and say so in one line.
 2. Read [../bazaar/references/sdk.md](../bazaar/references/sdk.md) and [../bazaar/references/sharing-patterns.md](../bazaar/references/sharing-patterns.md) in full before writing code. They are the source of truth for SDK calls; don't guess method names.

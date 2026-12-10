@@ -45879,7 +45879,7 @@ function grantee(g) {
     case "user":
       return named("User");
     case "team":
-      return named("Team");
+      return g.isOwnTeam ? "Your team" : named("Team");
     case "org":
       return named("Org");
     case "group":
@@ -46067,8 +46067,8 @@ function csvField(v) {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 function toCsv(docs) {
-  const cols = [];
-  const seen = /* @__PURE__ */ new Set();
+  const cols = ["id"];
+  const seen = new Set(cols);
   for (const d of docs) for (const k of Object.keys(d)) if (!seen.has(k)) seen.add(k), cols.push(k);
   const rows = [cols.map(csvField).join(","), ...docs.map((d) => cols.map((c) => csvField(d[c])).join(","))];
   return rows.join("\r\n") + "\r\n";
@@ -46325,15 +46325,21 @@ var register5 = (server2, ctx) => {
   server2.registerTool(
     "permissions_list",
     {
-      description: "Lists who has been granted access to the app's collections. Each entry starts with a plain-language sentence.",
-      inputSchema: { appId: appId3, collection: external_exports.string().min(1).optional().describe("Only this collection") },
+      description: "Lists who has been granted access to the app's collections. Each entry starts with a plain-language sentence. Bazaar's built-in permissions on reserved collections (names starting with _) are hidden unless includeSystem is true or a specific collection is given.",
+      inputSchema: {
+        appId: appId3,
+        collection: external_exports.string().min(1).optional().describe("Only this collection"),
+        includeSystem: external_exports.boolean().default(false).describe("Also show permissions on reserved collections whose names start with _ (default false)")
+      },
       annotations: { title: "List permissions", readOnlyHint: true }
     },
     safe(async (a) => {
-      const perms = await withData(ctx, a.appId, (d) => d.permissionsList({ collectionName: a.collection }));
+      const all = await withData(ctx, a.appId, (d) => d.permissionsList({ collectionName: a.collection }));
+      const perms = a.collection || a.includeSystem ? all : all.filter((p) => !p.collectionName?.startsWith("_"));
+      const myId = perms.some((p) => p.granteeType === "team") ? (await (await ctx.auth.dashboard()).me()).id : void 0;
       return json2(
         perms.map((p) => ({
-          summary: describeGrant({ ...p, collectionName: p.collectionName ?? "(all collections)" }),
+          summary: describeGrant({ ...p, isOwnTeam: p.granteeType === "team" && !!p.granteeId && p.granteeId === myId, collectionName: p.collectionName ?? "(all collections)" }),
           permissionId: p.id
         }))
       );

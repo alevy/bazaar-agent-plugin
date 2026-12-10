@@ -165,12 +165,17 @@ describe("dev tools", () => {
     const app = await (await dev.dashboard()).getApp(appId);
     for (const p of s.people) for (const a of p.addresses) expect(app.redirectUris).toContain(a);
     expect(app.redirectUris).toContain("http://dana.localhost:5191/");
+    // Redeemed share/invite links land on the app url, so it follows the new port.
+    expect(app.url).toBe("http://localhost:5199/");
     // A later dev_start without devPort keeps the port in use.
     await call("dev_start");
     expect(dev.state().people[1]!.addresses).toEqual(["http://dana.localhost:5199/"]);
     // Dana can still authorize (her new address is registered).
     await call("dev_as", { person: "Dana" });
     expect((await call("collection_insert_many", { appId, collection: "notes", docs: [{ id: "n1" }] })).isError).toBe(false);
+    // Moving back to a port whose addresses are all registered still moves the app url.
+    expect((await call("dev_start", { devPort: 5191 })).isError).toBe(false);
+    expect((await (await dev.dashboard()).getApp(appId)).url).toBe("http://localhost:5191/");
   });
 
   it("dev_as Dana writes into Dana's data; you read it after Dana grants access", async () => {

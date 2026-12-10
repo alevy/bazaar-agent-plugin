@@ -70,6 +70,14 @@ it("BAZAAR_DEV=1 serves only the test copy tools, each labelled", async () => {
     expect(names.some((n) => n.startsWith("apps_"))).toBe(false);
     expect(names).not.toContain("bazaar_connect");
     for (const t of tools) expect(t.description).toMatch(/^Test copy \(local mock\): /);
+    // There's no apps_list here: appId points at the local-… id from dev_start.
+    const withAppId = tools.filter((t) => (t.inputSchema.properties as Record<string, unknown> | undefined)?.appId);
+    expect(withAppId.length).toBeGreaterThan(5);
+    for (const t of withAppId) {
+      const d = (t.inputSchema.properties!.appId as { description?: string }).description ?? "";
+      expect(d, t.name).toContain("the local-… id from dev_start");
+      expect(d, t.name).not.toContain("apps_list");
+    }
     // Not started: says so plainly, and never touches real credentials.
     const r = (await client.callTool({ name: "bazaar_whoami", arguments: {} })) as { isError?: boolean; content: { text: string }[] };
     expect(r.isError).toBe(true);
@@ -82,7 +90,7 @@ it("BAZAAR_DEV=1 serves only the test copy tools, each labelled", async () => {
 type Reply = { isError?: boolean; content: { text: string }[] };
 
 function devTransport(extra: Record<string, string>, cwd: string) {
-  const env = { ...(process.env as Record<string, string>), XDG_CONFIG_HOME: cfg, BAZAAR_DEV: "1", ...extra };
+  const env: Record<string, string> = { ...(process.env as Record<string, string>), XDG_CONFIG_HOME: cfg, BAZAAR_DEV: "1", ...extra };
   if (!("BAZAAR_URL" in extra)) delete env.BAZAAR_URL;
   return new StdioClientTransport({ command: "node", args: [join(pkgDir, "dist", "server.js")], env, cwd, stderr: "pipe" });
 }

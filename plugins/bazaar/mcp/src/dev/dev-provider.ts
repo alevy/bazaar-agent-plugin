@@ -138,11 +138,13 @@ export class DevMockProvider implements AuthProvider {
   }
 
   /** Register these addresses on the test app, keeping every redirect URI it already has. */
-  private async registerAddresses(mock: MockProcess, addresses: string[]): Promise<void> {
-    const current = (await this.liveApp()).redirectUris;
+  private async registerAddresses(mock: MockProcess, addresses: string[], appUrl?: string): Promise<void> {
+    const live = await this.liveApp();
+    const current = live.redirectUris;
     const merged = [...current, ...addresses.filter((a) => !current.includes(a))];
-    if (merged.length === current.length) return;
-    await mock.updateRedirectUris(merged, this.people[0]!.token);
+    const urlChanged = appUrl !== undefined && appUrl !== live.url;
+    if (merged.length === current.length && !urlChanged) return;
+    await mock.updateRedirectUris(merged, this.people[0]!.token, urlChanged ? appUrl : undefined);
   }
 
   /**
@@ -203,13 +205,20 @@ export class DevMockProvider implements AuthProvider {
     });
   }
 
-  /** Point everyone's addresses at a new dev server port; old redirect URIs stay registered. */
+  /**
+   * Point everyone's addresses and the app url (where redeemed share/invite links land) at a new
+   * dev server port; old redirect URIs stay registered.
+   */
   private async changePort(mock: MockProcess, devPort: number): Promise<void> {
     const addresses = addressesFor(
       this.people.map((p) => p.name),
       devPort,
     );
-    await this.registerAddresses(mock, this.people.flatMap((p) => addresses[p.name]!));
+    await this.registerAddresses(
+      mock,
+      this.people.flatMap((p) => addresses[p.name]!),
+      `http://localhost:${devPort}/`,
+    );
     if (this.mock !== mock) throw new BazaarToolError("local", RESET_MESSAGE);
     for (const p of this.people) p.addresses = addresses[p.name]!;
     this.devPort = devPort;

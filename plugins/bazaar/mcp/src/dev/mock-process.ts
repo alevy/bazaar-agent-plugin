@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, createWriteStream, existsSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
@@ -155,6 +155,9 @@ export class MockProcess {
     checkNode();
     installHooks();
     mkdirSync(o.cwd, { recursive: true });
+    // Test data lasts one session: start from an empty blob store and a fresh log.
+    rmSync(join(o.cwd, ".db"), { recursive: true, force: true });
+    writeFileSync(join(o.cwd, "mock.log"), "");
     let lastError: unknown;
     let preferred = o.preferredPort;
     // A port can be taken between the check and the mock's listen; the mock then exits, and we
@@ -231,8 +234,11 @@ export class MockProcess {
     }
   }
 
-  /** Replace the mock app's redirect URIs. The mock's PUT replaces name/url too, so send them back unchanged. */
-  async updateRedirectUris(uris: string[], ownerToken: string): Promise<void> {
+  /**
+   * Replace the mock app's redirect URIs, and its url if one is given. The mock's PUT replaces
+   * name/url too, so send back whatever isn't changing.
+   */
+  async updateRedirectUris(uris: string[], ownerToken: string, url?: string): Promise<void> {
     const path = `${this.url}/api/v1/apps/${encodeURIComponent(this.appId)}`;
     const headers = { authorization: `Bearer ${ownerToken}`, accept: "application/json" };
     const cur = await fetch(path, { headers });
@@ -241,7 +247,7 @@ export class MockProcess {
     const res = await fetch(path, {
       method: "PUT",
       headers: { ...headers, "content-type": "application/json" },
-      body: JSON.stringify({ name: app.name, url: app.url, redirectUris: uris, feePercent: app.feePercent }),
+      body: JSON.stringify({ name: app.name, url: url ?? app.url, redirectUris: uris, feePercent: app.feePercent }),
     });
     if (!res.ok) throw new Error(`could not update the test app's addresses (HTTP ${res.status})`);
   }

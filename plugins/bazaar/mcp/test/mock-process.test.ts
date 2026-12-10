@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -96,6 +96,25 @@ describe("MockProcess", () => {
     const log = await readFile(join(m.cwd, "mock.log"), "utf8");
     expect(log).toContain("Running mock Bazaar server at");
     expect(log).toContain("App ID is local-demo");
+  });
+
+  it("a fresh start clears the last run's blob store and truncates mock.log", async () => {
+    const cwd = await tempDir();
+    await mkdir(join(cwd, ".db", "blobs"), { recursive: true });
+    await writeFile(join(cwd, ".db", "blobs", "stale"), "old data");
+    await writeFile(join(cwd, "mock.log"), "OLD RUN LINE\n");
+    const m = await MockProcess.start({
+      appId: "local-demo",
+      appUrl: "http://localhost:5173/",
+      redirectUris: ["http://localhost:5173/"],
+      ownerEmail: OWNER,
+      cwd,
+    });
+    started.push(m);
+    expect(existsSync(join(cwd, ".db", "blobs", "stale"))).toBe(false);
+    const log = await readFile(join(cwd, "mock.log"), "utf8");
+    expect(log).not.toContain("OLD RUN LINE");
+    expect(log).toContain("Running mock Bazaar server at");
   });
 
   it("uses the preferred port when free, and another port when it is taken", async () => {

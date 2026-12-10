@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ZodType } from "zod";
 import type { AuthProvider } from "./auth/provider.js";
 import type { DevMockProvider } from "./dev/dev-provider.js";
 import { register as registerAccount } from "./tools/account.js";
@@ -22,15 +23,34 @@ export function buildServer(auth: AuthProvider): McpServer {
 
 export const DEV_PREFIX = "Test copy (local mock): ";
 
-/** The server's view that prefixes every tool description, so Claude can't mistake it for the real Bazaar. */
+const DEV_APP_ID = "The test app's id: the local-… id from dev_start";
+
+/** On the test copy there's no apps_list: point appId at the id dev_start reports. */
+function devInputSchema(schema: unknown): unknown {
+  const s = schema as Record<string, ZodType> | undefined;
+  const appId = s?.appId;
+  if (!appId) return schema;
+  const d = appId.description ?? "";
+  const rewritten = /The app id from apps_list/.test(d) ? d.replace(/The app id from apps_list/, DEV_APP_ID) : `${DEV_APP_ID}. ${d}`;
+  return { ...s, appId: appId.describe(rewritten) };
+}
+
+/**
+ * The server's view that prefixes every tool description, so Claude can't mistake it for the real
+ * Bazaar, and says where the test app's id comes from.
+ */
 function prefixed(server: McpServer): McpServer {
   return new Proxy(server, {
     get(target, prop) {
       if (prop !== "registerTool") return Reflect.get(target, prop, target);
-      return (name: string, config: { description?: string }, cb: unknown) =>
+      return (name: string, config: { description?: string; inputSchema?: unknown }, cb: unknown) =>
         (target.registerTool as (...a: unknown[]) => unknown)(
           name,
-          { ...config, description: DEV_PREFIX + (config.description ?? "") },
+          {
+            ...config,
+            description: DEV_PREFIX + (config.description ?? ""),
+            ...(config.inputSchema ? { inputSchema: devInputSchema(config.inputSchema) } : {}),
+          },
           cb,
         );
     },

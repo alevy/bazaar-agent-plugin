@@ -14,17 +14,20 @@ const EXPECTED = [
   "links_list", "permissions_grant", "permissions_list", "permissions_revoke",
 ];
 
+// Anchor on this file, not process.cwd(), so the test works from any directory.
+const pkgDir = join(import.meta.dirname, "..");
+
 let cfg: string;
 beforeAll(() => {
   cfg = mkdtempSync(join(tmpdir(), "bazaar-stdio-"));
-  execFileSync("node", ["build.mjs"], { cwd: process.cwd(), stdio: "pipe" });
+  execFileSync("node", ["build.mjs"], { cwd: pkgDir, stdio: "pipe" });
 }, 60_000);
 afterAll(() => rmSync(cfg, { recursive: true, force: true }));
 
 it("bundled server lists all tools over stdio with clean stderr", async () => {
   const transport = new StdioClientTransport({
     command: "node",
-    args: ["dist/server.js"],
+    args: [join(pkgDir, "dist", "server.js")],
     env: { ...(process.env as Record<string, string>), XDG_CONFIG_HOME: cfg },
     stderr: "pipe",
   });

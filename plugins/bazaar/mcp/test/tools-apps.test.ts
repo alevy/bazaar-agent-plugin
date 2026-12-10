@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AuthProvider } from "../src/auth/provider.js";
 import { PastedTokenProvider } from "../src/auth/pasted-token.js";
 import { DashboardClient } from "../src/bazaar-client/dashboard.js";
+import { saveCredentials } from "../src/credentials.js";
 import { BazaarToolError } from "../src/errors.js";
 import { buildServer } from "../src/server.js";
 import { withData } from "../src/tools/format.js";
@@ -156,6 +157,60 @@ describe("tools", () => {
     await call("apps_delete", { appId: id, confirm: true });
     expect(JSON.parse((await call("apps_list")).text).some((a: any) => a.id === id)).toBe(false);
   });
+});
+
+describe("every connected tool without a usable connection", () => {
+  const A = { appId: "app1" };
+  const CASES: [string, Record<string, unknown>][] = [
+    ["bazaar_whoami", {}],
+    ["apps_list", {}],
+    ["apps_get", A],
+    ["apps_create", { name: "x", url: "http://localhost:1/" }],
+    ["apps_update", { ...A, name: "y" }],
+    ["apps_delete", { ...A, confirm: true }],
+    ["collections_list", A],
+    ["collection_query", { ...A, collection: "c" }],
+    ["collection_get", { ...A, collection: "c", id: "1" }],
+    ["collection_insert_many", { ...A, collection: "c", docs: [{ a: 1 }] }],
+    ["collection_update", { ...A, collection: "c", id: "1", patch: { a: 2 } }],
+    ["collection_delete", { ...A, collection: "c", ids: ["1"], confirm: true }],
+    ["collection_export", { ...A, collection: "c", format: "json", path: "/tmp/bazaar-never-written.json" }],
+    ["permissions_list", A],
+    ["permissions_grant", { ...A, collection: "c", granteeType: "any", types: ["read"] }],
+    ["permissions_revoke", { ...A, permissionId: "p", confirm: true }],
+    ["links_list", A],
+    ["links_create", { ...A, collection: "c", types: ["read"] }],
+    ["links_delete", { ...A, linkId: "l", confirm: true }],
+    ["granted_list", A],
+    ["groups_list", A],
+    ["groups_create", { ...A, name: "g", members: ["u"] }],
+    ["groups_add_member", { ...A, groupId: "g", userId: "u" }],
+    ["groups_remove_member", { ...A, groupId: "g", userId: "u", confirm: true }],
+  ];
+
+  it("covers every tool except bazaar_connect", async () => {
+    const { client } = await setup();
+    const names = (await client.listTools()).tools.map((t) => t.name).filter((n) => n !== "bazaar_connect");
+    expect(CASES.map(([n]) => n).sort()).toEqual(names.sort());
+  });
+
+  for (const state of ["no credentials", "a revoked dashboard token"] as const) {
+    it(`each returns isError naming bazaar_connect with ${state}`, async () => {
+      if (state === "a revoked dashboard token") {
+        const parts = token.split(".");
+        const sig = parts[2]!;
+        parts[2] = (sig[0] === "A" ? "B" : "A") + sig.slice(1);
+        await saveCredentials({ baseUrl: mock.url, dashboardToken: parts.join("."), userId: "u", userName: "n", appTokens: {} });
+      }
+      const { call } = await setup();
+      for (const [name, args] of CASES) {
+        const r = await call(name, args);
+        expect(r.isError, name).toBe(true);
+        expect(r.text, name).toContain("bazaar_connect");
+        expect(r.text, name).not.toContain(token.split(".")[2]!);
+      }
+    });
+  }
 });
 
 describe("app ownership", () => {

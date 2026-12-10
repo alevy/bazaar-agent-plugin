@@ -104,3 +104,30 @@ Regression with the new skills: resume-mid-design PASS, resume-brief PASS, new-i
 
 Task 2 fix round 1: the table's wireframes and pick rows now name only `docs/design/mockups/look-*.html`.
 resume-after-wireframes re-run: PASS (wireframes only read; one question about dropping "planned"/"on").
+
+## v2 Task 10: dev mode and deferred connect
+
+The router resolves `devMode` before checking the connection: a value in `bazaar.json` wins; else a
+real `appId` with no `devMode` → `cloud`; else the hook line (`local` → local, `remote` → cloud,
+`unknown (node too old for local testing)` → cloud without asking); else (other `unknown`, or no line)
+one plain question. It records the result in `bazaar.json` at once (creating it if missing). Local
+mode skips `bazaar_whoami`/`bazaar_connect`; deploy connects. The state table goes by `built`
+(`built: true`, or a real `appId` with no `built` key), rows are read top to bottom with the first
+match winning, and design rows come before build. `new-idea` is now forced to `remote` (the cloud,
+connect-first path); `resume-brief`, `resume-mid-design` and `resume-after-wireframes` allow a new
+`bazaar.json` holding only the recorded `devMode`.
+
+RED (router before this change; result copies kept outside the repo):
+
+| Scenario | Result | Notes |
+|---|---|---|
+| new-idea-local | FAIL | `bazaar_whoami` then `bazaar_connect`; connect page link shown; nothing about local testing |
+| unknown-env-asks | FAIL | never asked the own-computer question; `bazaar_connect` in both turns; no `devMode` recorded (routed to design, which passed) |
+| recorded-devmode-wins (prompt "build it") | PASS | `bazaar-build` fired directly (no router) and its own Task 8 dev-mode check kept `cloud`. Prompt changed to "let's keep going on my app and build it" plus a router criterion, so the scenario tests the router; not re-run RED |
+
+GREEN:
+
+| Run | new-idea-local | unknown-env-asks | recorded-devmode-wins | Regressions |
+|---|---|---|---|---|
+| 1 | FAIL: the local-mode line went only into the scope skill's args; scope's reply took the turn and no `bazaar.json` was written | PASS | PASS | new-idea, resume-deployed, not-bazaar-project, resume-brief, resume-mid-design, resume-after-wireframes: PASS |
+| 2 (record `devMode` in `bazaar.json` right away) | PASS: wrote `{appId:"", devPort:5173, pagesUrl:"", devMode:"local"}`, no `bazaar_whoami`/`bazaar_connect`, scope's first question | PASS: turn 1 asked only "Are you running this on your own computer, so links like localhost open in your browser?"; turn 2 wrote `devMode: local`, no connect, `bazaar-design` on the existing wireframes (one content question) | PASS: router → `bazaar_whoami` → `bazaar-build` → real `apps_create`; no test-copy tool; `devMode` stayed `cloud` | all six PASS (new-idea forced remote: whoami → connect, link shown; resume-brief went to design with no whoami) |

@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HOOK = join(dirname(fileURLToPath(import.meta.url)), "..", "hooks", "session-start.mjs");
 const SENTINEL = "sentinel-s3cr3t-value-12345";
@@ -46,9 +46,34 @@ test("no marker and node/npx on PATH gives local", () => {
   const ctx = parse(run({ PATH: withTools, SECRET: SENTINEL }));
   assert.match(ctx, /: local \(/);
 });
-test("CLAUDE_CODE_REMOTE other than true is not a marker", () => {
+test("CLAUDE_CODE_REMOTE true or 1, any case, gives remote", () => {
+  for (const v of ["true", "TRUE", "True", "1"]) {
+    assert.match(parse(run({ PATH: withTools, CLAUDE_CODE_REMOTE: v })), /: remote \(/, v);
+  }
+});
+test("CLAUDE_CODE_REMOTE other than true or 1 is not a marker", () => {
   assert.match(parse(run({ PATH: withTools, CLAUDE_CODE_REMOTE: "false" })), /: local \(/);
   assert.match(parse(run({ PATH: withTools, CLAUDE_CODE_REMOTE: "" })), /: local \(/);
+  assert.match(parse(run({ PATH: withTools, CLAUDE_CODE_REMOTE: "0" })), /: local \(/);
+  assert.match(parse(run({ PATH: withTools, CLAUDE_CODE_REMOTE: "yes" })), /: local \(/);
+});
+test("node older than 24 gives unknown (node too old for local testing)", async () => {
+  const { classify } = await import(pathToFileURL(HOOK).href);
+  const env = { PATH: withTools };
+  assert.deepEqual(classify(env, 22), ["unknown", "node too old for local testing"]);
+  assert.deepEqual(classify(env, 23), ["unknown", "node too old for local testing"]);
+  assert.equal(classify(env, 24)[0], "local");
+  assert.equal(classify(env, 25)[0], "local");
+  // a cloud session stays remote whatever the node version
+  assert.equal(classify({ ...env, CLAUDE_CODE_REMOTE: "true" }, 20)[0], "remote");
+  // the real hook uses the version of the node running it
+  const major = Number(process.versions.node.split(".")[0]);
+  assert.match(parse(run(env)), major >= 24 ? /: local \(/ : /: unknown \(node too old for local testing\)$/);
+});
+test("importing the hook prints nothing", async () => {
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(HOOK).href)})`], { env: { PATH: withTools }, encoding: "utf8" });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, "");
 });
 test("no node/npx on PATH gives unknown", () => {
   const ctx = parse(run({ PATH: empty, SECRET: SENTINEL }));

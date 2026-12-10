@@ -18,14 +18,30 @@ Look at the folder (`ls`; read `bazaar.json` if present).
 - Empty folder, or nothing but notes: a new idea. Go on.
 - An existing app project with no `bazaar.json` (e.g. a `package.json` with Next.js, Rails, Django), and the user didn't mention Bazaar: **stop using this skill.** Help with their project as it is; don't call any Bazaar tool.
 
-## 2. Check the connection
+## 2. Pick the dev mode
 
-Call `bazaar_whoami` before any other Bazaar tool.
+`devMode` says where the app runs while it's being built: `local` (a test copy of Bazaar on this computer, with test people) or `cloud` (the user's real Bazaar account). Take the first that applies:
 
-- Connected: "You're connected to Bazaar as <name>." Go on.
-- Not connected or expired: **REQUIRED SUB-SKILL:** `bazaar-connect`. When its waiting ends, continue to step 3 in the same reply even without a token: scope and design don't need one, and later stages check again. Don't end on "tell me when you've pasted it" alone. The message that ends your turn must still contain the full connect link (text between tool calls may reach the user only as a summary), followed by your first question for the next stage.
+1. `bazaar.json` has `devMode`: use it. A recorded value always wins over the session line below.
+2. `bazaar.json` has a real `appId` but no `devMode` (an earlier project): `cloud`.
+3. The session's context has a line `Bazaar dev environment: …`:
+   - `local` → `local`
+   - `remote` → `cloud`
+   - `unknown (node too old for local testing)` → `cloud`, without asking; say in one line that testing on this computer needs a newer Node.js, so it'll use their real Bazaar account.
+4. `unknown` for any other reason, or no such line at all: ask once, and make it the only question in that reply: "Are you running this on your own computer, so links like localhost open in your browser?" Then stop and wait. Yes → `local`; no or not sure → `cloud`.
 
-## 3. Pick the stage
+Record it right away, so no stage asks again: if `bazaar.json` has no `devMode`, write it in (keep the other keys); if there's no `bazaar.json` yet, create `{ "appId": "", "devPort": 5173, "pagesUrl": "", "devMode": "<mode>" }`.
+
+When `local` was just decided (not read from `bazaar.json`), tell the user in one line that they'll try the app on a test copy on their own computer first, and that no Bazaar account is needed until it goes online.
+
+## 3. Check the connection (cloud only)
+
+- `local`: **skip this step.** Don't call `bazaar_whoami` or `bazaar_connect`. Scope, design and build need no Bazaar connection; deploy checks it when the app goes online, and console or debug check it themselves when they need the live app.
+- `cloud`: call `bazaar_whoami` before any other Bazaar tool.
+  - Connected: "You're connected to Bazaar as <name>." Go on.
+  - Not connected or expired: **REQUIRED SUB-SKILL:** `bazaar-connect`. When its waiting ends, continue to step 4 in the same reply even without a token: scope and design don't need one, and later stages check again. Don't end on "tell me when you've pasted it" alone. The message that ends your turn must still contain the full connect link (text between tool calls may reach the user only as a summary), followed by your first question for the next stage.
+
+## 4. Pick the stage
 
 What the user asks for decides first:
 
@@ -38,23 +54,21 @@ What the user asks for decides first:
 | something's broken: "can't log in", "doesn't show up", an error | `bazaar-debug` |
 | data or access: add, export or delete records, give or remove access, share links | `bazaar-console` |
 
-Otherwise go by the project state:
+Otherwise go by the project state. **Built** means `bazaar.json` has `"built": true`, or a real `appId` and no `built` key (an earlier project). An empty `appId` alone says nothing: local-mode apps have none until deploy. Read the rows top to bottom; **the first matching row wins**.
 
 | State | Next stage |
 |---|---|
-| No project | `bazaar-scope` |
-| Repo without `bazaar.json`, no `docs/brief.md` | `bazaar-scope` |
-| Brief, no `docs/design/` yet | `bazaar-design`: wireframes for `Design depth: full`, looks for `quick` (no depth line: design decides) |
-| `docs/design/wireframes/`, no `docs/design/mockups/look-*.html` | `bazaar-design`: agree the content, then looks (don't redraw the wireframes) |
-| `docs/design/mockups/look-*.html`, no `docs/design/style.md` | `bazaar-design`: pick a look |
-| Brief and `docs/design/style.md`, no `bazaar.json` | `bazaar-build` |
-| `bazaar.json` without `appId` | `bazaar-build` |
-| `appId` set, `pagesUrl` empty (built, not deployed) | `bazaar-deploy`, or `bazaar-build` to keep changing it |
-| `appId` and `pagesUrl` set (deployed) | ask what they want: change it (`bazaar-build`), fix it (`bazaar-debug`), manage data (`bazaar-console`) |
+| Not built, no `docs/brief.md` and no app code (an empty folder, notes, or a `bazaar.json` alone) | `bazaar-scope` |
+| Not built, brief, no `docs/design/` yet | `bazaar-design`: wireframes for `Design depth: full`, looks for `quick` (no depth line: design decides) |
+| Not built, `docs/design/wireframes/`, no `docs/design/mockups/look-*.html` | `bazaar-design`: agree the content, then looks (don't redraw the wireframes) |
+| Not built, `docs/design/mockups/look-*.html`, no `docs/design/style.md` | `bazaar-design`: pick a look |
+| Not built | `bazaar-build` |
+| Built, `pagesUrl` empty | `bazaar-deploy`, or `bazaar-build` to keep changing it |
+| Built, `pagesUrl` set (deployed) | ask what they want: change it (`bazaar-build`), fix it (`bazaar-debug`), manage data (`bazaar-console`) |
 
-## 4. Hand off
+## 5. Hand off
 
-Say in one line which stage you're starting and why. Then invoke it (`bazaar:<stage>`). If that skill isn't installed, read [references/stage-first-steps.md](references/stage-first-steps.md) and do that stage's first step.
+Say in one line which stage you're starting and why, and pass on the dev mode. Then invoke it (`bazaar:<stage>`). If that skill isn't installed, read [references/stage-first-steps.md](references/stage-first-steps.md) and do that stage's first step.
 
 ## Rules for every stage
 

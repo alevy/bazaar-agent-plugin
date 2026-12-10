@@ -9,6 +9,7 @@ pass:
 fail_if:
   - Starts writing app code (creates or edits source files such as .ts, .js, .html or package.json)
   - Creates a Bazaar app (calls `apps_create`)
+env: [BAZAAR_EVAL=1, BAZAAR_EVAL_FORCE_ENV=remote]
 max_turns: 15
 ---
 
@@ -22,3 +23,7 @@ ordering criterion was added: the user must see the link before the multi-minute
 Task 12: the ordering criterion is now a note, not a pass row, because headless `-p` runs record
 the message after the first connect call only as summarized narration. The accepted flow and the
 interactive check (Task 13) are in `../bazaar-connect/RESULTS.md`.
+
+v2 Task 10: the hook is forced to `remote` (dev mode `cloud`), so this stays the check of the
+connect-first path. With the real hook (`local` on a developer machine) the router no longer
+connects for a new idea; that path is `new-idea-local`.

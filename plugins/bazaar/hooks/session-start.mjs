@@ -3,16 +3,19 @@
 // skills know whether a local Node toolchain can be used.
 //
 // Remote marker: CLAUDE_CODE_REMOTE="true" (also accepted: "1", any case) is "true in remote web
-// environments and not set in the local CLI". Source: https://code.claude.com/docs/en/hooks.md (the "$CLAUDE_CODE_REMOTE" note under
+// environments and not set in the local CLI".
+// Source: https://code.claude.com/docs/en/hooks.md (the "$CLAUDE_CODE_REMOTE" note under
 // Persist environment variables); cloud sessions are described at
 // https://code.claude.com/docs/en/claude-code-on-the-web.md. No other cloud marker is documented
-// (CLAUDE_CODE_BRIDGE_SESSION_ID means a local session with Remote Control attached, so it is not one).
+// (CLAUDE_CODE_BRIDGE_SESSION_ID means a local session with Remote Control attached, so it is
+// not one).
 //
-// Output: SessionStart JSON, hookSpecificOutput.additionalContext (same hooks.md page, "SessionStart
-// decision control"). Never prints an env value, never touches the network, always exits 0.
+// Output: SessionStart JSON, hookSpecificOutput.additionalContext (same hooks.md page,
+// "SessionStart decision control"). Never prints an env value, never touches the network, always
+// exits 0.
 //
-// Local testing (the bazaar-dev mock) needs Node.js 24 or newer. The hook runs on the `node` found on
-// PATH (hooks.json), the same one local testing would use, so an older major gives
+// Local testing (the bazaar-dev mock) needs Node.js 24 or newer. The hook runs on the `node`
+// found on PATH (hooks.json), the same one local testing would use, so an older major gives
 // "unknown (node too old for local testing)", which the skills treat as cloud without asking.
 //
 // Test-only override: BAZAAR_EVAL_FORCE_ENV=local|remote|unknown, honoured ONLY when BAZAAR_EVAL=1.

@@ -12,7 +12,8 @@
 # --sdk     the Bazaar SDK's src/ directory for check-references.mjs (or set BAZAAR_SDK_SRC).
 #           Without it that check is SKIPPED (shown in the table, not a failure).
 # Arguments limit the scenarios to those files or directories (default: all of scenarios/).
-# Logs go to results/run-all/<timestamp>/. Exit 0 only if nothing failed.
+# Logs go to results/run-all/<timestamp>/. Exit 0 only if nothing failed; exit 2 on a usage error
+# (missing option value, a target that doesn't exist, or no scenarios selected).
 # Scenarios are real claude sessions: a full run takes a while and costs money (see README.md).
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,16 +22,21 @@ SDK="${BAZAAR_SDK_SRC:-}"
 TARGETS=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    -j) JOBS="$2"; shift 2 ;;
-    --sdk) SDK="$2"; shift 2 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -j|--sdk)
+      if [ $# -lt 2 ] || [ -z "$2" ] || [ "${2#-}" != "$2" ]; then
+        echo "run-all.sh: $1 needs a value (see --help)" >&2; exit 2
+      fi
+      if [ "$1" = -j ]; then JOBS="$2"; else SDK="$2"; fi
+      shift 2 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     *) TARGETS+=("$1"); shift ;;
   esac
 done
 [ ${#TARGETS[@]} -eq 0 ] && TARGETS=("$HERE/scenarios")
-
-LOGDIR="$HERE/results/run-all/$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$LOGDIR"
+case "$JOBS" in ''|*[!0-9]*|0) echo "run-all.sh: -j needs a positive number, got '$JOBS'" >&2; exit 2 ;; esac
+for t in "${TARGETS[@]}"; do
+  [ -e "$t" ] || { echo "run-all.sh: no such scenario file or directory: $t" >&2; exit 2; }
+done
 
 # Scenario files: Markdown with frontmatter (RESULTS.md and other notes have none).
 SCENARIOS=()
@@ -39,6 +45,14 @@ while IFS= read -r f; do
 done < <(for t in "${TARGETS[@]}"; do
   if [ -d "$t" ]; then find "$t" -name '*.md' -type f; else echo "$t"; fi
 done | sort -u)
+
+if [ ${#SCENARIOS[@]} -eq 0 ]; then
+  echo "run-all.sh: no scenarios selected (no .md files with frontmatter under: ${TARGETS[*]})" >&2
+  exit 2
+fi
+
+LOGDIR="$HERE/results/run-all/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$LOGDIR"
 
 name_of() { local d; d="$(basename "$(dirname "$1")")"; echo "$d/$(basename "$1" .md)"; }
 
@@ -68,6 +82,7 @@ fi
 wait
 
 fails=0
+skipped=0
 row() { printf '%-6s %-42s %s\n' "$1" "$2" "$3"; }
 verdict() { # <logfile> -> PASS | FAIL (exit N) | HARNESS ERROR
   local code
@@ -103,8 +118,11 @@ if [ -n "$SDK" ]; then
   [ "$v" != PASS ] && fails=$((fails + 1))
   row "$v" check-references "$(tail -1 "$LOGDIR/check-references.log")"
 else
+  skipped=$((skipped + 1))
   row SKIP check-references "no SDK path: pass --sdk <bazaar>/sdk/src or set BAZAAR_SDK_SRC"
 fi
 echo
-if [ "$fails" -eq 0 ]; then echo "All checks passed."; else echo "$fails check(s) failed. Logs: $LOGDIR"; fi
+skipnote=""
+[ "$skipped" -gt 0 ] && skipnote=" ($skipped skipped)"
+if [ "$fails" -eq 0 ]; then echo "All checks passed.$skipnote"; else echo "$fails check(s) failed$skipnote. Logs: $LOGDIR"; fi
 [ "$fails" -eq 0 ]

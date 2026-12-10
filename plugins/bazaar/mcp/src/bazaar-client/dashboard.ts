@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { BazaarToolError } from "../errors.js";
 import { request, throwIfErrorBody } from "./http.js";
 import { pkce } from "./pkce.js";
@@ -5,14 +6,17 @@ import type { App, Me } from "./types.js";
 
 type RawApp = Partial<App> & { id: string };
 
-function toApp(a: RawApp): App {
+/** Live `GET /apps` omits ownerType; infer it from who owns the app. */
+export function toApp(a: RawApp, userId?: string): App {
+  const ownerType: "user" | "org" =
+    a.ownerType === "org" || a.ownerType === "user" ? a.ownerType : a.ownerId === userId ? "user" : "org";
   return {
     id: a.id,
     name: a.name ?? "",
     url: a.url ?? "",
     redirectUris: a.redirectUris ?? [],
     ownerId: a.ownerId ?? "",
-    ownerType: a.ownerType === "org" ? "org" : "user",
+    ownerType,
   };
 }
 
@@ -31,13 +35,29 @@ export class DashboardClient {
     private token: string,
   ) {}
 
+  private userPromise?: Promise<{ id: string; name?: string; handle?: string; email?: string }>;
+
+  private user() {
+    this.userPromise ??= this.req<{ id: string; name?: string; handle?: string; email?: string }>("GET", "/api/v1/users");
+    this.userPromise.catch(() => {
+      this.userPromise = undefined;
+    });
+    return this.userPromise;
+  }
+
+  private async app(raw: RawApp): Promise<App> {
+    return toApp(raw, raw.ownerType ? undefined : (await this.user()).id);
+  }
+
   private req<T>(method: string, path: string, json?: unknown): Promise<T> {
     return request<T>(this.baseUrl, this.token, method, path, { json });
   }
 
   async me(): Promise<Me> {
-    const user = await this.req<{ id: string; name?: string; handle?: string; email?: string }>("GET", "/api/v1/users");
-    const orgs = await this.req<{ id: string; name?: string }[]>("GET", "/api/v1/organizations");
+    const [user, orgs] = await Promise.all([
+      this.user(),
+      this.req<{ id: string; name?: string }[]>("GET", "/api/v1/organizations"),
+    ]);
     return {
       id: user.id,
       name: user.name || user.handle || "",
@@ -47,17 +67,19 @@ export class DashboardClient {
   }
 
   async listApps(): Promise<App[]> {
-    return (await this.req<RawApp[]>("GET", "/api/v1/apps")).map(toApp);
+    const raw = await this.req<RawApp[]>("GET", "/api/v1/apps");
+    const uid = raw.some((a) => !a.ownerType) ? (await this.user()).id : undefined;
+    return raw.map((a) => toApp(a, uid));
   }
 
   async getApp(id: string): Promise<App> {
-    return toApp(await this.req<RawApp>("GET", `/api/v1/apps/${encodeURIComponent(id)}`));
+    return this.app(await this.req<RawApp>("GET", `/api/v1/apps/${encodeURIComponent(id)}`));
   }
 
   async createApp(i: { name: string; url: string; redirectUris: string[]; orgId?: string }): Promise<App> {
     const body: Record<string, unknown> = { name: i.name, url: i.url, redirectUris: i.redirectUris };
     if (i.orgId) body.orgId = i.orgId;
-    return toApp(await this.req<RawApp>("POST", "/api/v1/apps", body));
+    return this.app(await this.req<RawApp>("POST", "/api/v1/apps", body));
   }
 
   /** The server's PUT replaces name/url/redirectUris, so merge the patch onto the current app. */
@@ -68,7 +90,7 @@ export class DashboardClient {
       url: patch.url ?? cur.url,
       redirectUris: patch.redirectUris ?? cur.redirectUris,
     };
-    return toApp(await this.req<RawApp>("PUT", `/api/v1/apps/${encodeURIComponent(id)}`, next));
+    return this.app(await this.req<RawApp>("PUT", `/api/v1/apps/${encodeURIComponent(id)}`, next));
   }
 
   async deleteApp(id: string): Promise<void> {
@@ -80,11 +102,12 @@ export class DashboardClient {
     redirectUri: string,
   ): Promise<{ token: string; dataUri: string; expiresAt?: number }> {
     const { verifier, challenge } = await pkce();
-    const state = Math.random().toString(36).slice(2);
+    const state = randomBytes(16).toString("base64url");
     const auth = await this.req<{ data?: { authorizationCode?: string } }>("POST", "/api/v1/oauth2/authorize", {
       client_id: appId,
       redirect_uri: redirectUri,
       response_type: "code",
+      scope: "openid profile email",
       state,
       code_challenge: challenge,
       code_challenge_method: "S256",

@@ -88,7 +88,8 @@ describe("DashboardClient", () => {
 
   describe("with a revoked (wrong) token", () => {
     it("every method throws expired and never leaks the token", async () => {
-      const bad = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+      const i = token.length - 3; // mid-signature: the final base64url char can carry unused bits
+      const bad = token.slice(0, i) + (token[i] === "A" ? "B" : "A") + token.slice(i + 1);
       const c = new DashboardClient(mock.url, bad);
       const calls: Array<() => Promise<unknown>> = [
         () => c.me(),

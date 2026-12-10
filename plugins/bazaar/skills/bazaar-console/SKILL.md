@@ -45,11 +45,11 @@ Every grant and link you create is **summarized back in plain words** by quoting
 - `notifyMessage` sends the person a notification. Leave it out unless the user wants that, and show the wording first.
 - **Share link:** `links_create`. Before creating it, explain what it lets people do: anyone who opens it (up to `limit` people) gets that access once they sign in with Bazaar, and the link can be passed on, so keep `limit` small. Then create it, quote the summary, and give the URL.
 - See what exists: `permissions_list`, `links_list`, `granted_list` (what others shared with the user).
-- Removing access: `permissions_revoke` or `links_delete` are destructive, see the next section.
+- Removing access: `permissions_revoke`, `links_delete` and `groups_remove_member` are destructive, see the next section.
 
-## Destructive actions (delete, revoke)
+## Destructive actions (delete, revoke, remove)
 
-For `collection_delete`, `permissions_revoke`, `links_delete`, always this order:
+For `collection_delete`, `permissions_revoke`, `links_delete`, `groups_remove_member`, `apps_delete`, and any other tool that offers `confirm`, always this order:
 
 1. **Dry run:** call the tool **without `confirm`**. It changes nothing and reports what would happen.
 2. **Show the user** the count or the item, plus: the rule you used in plain words (the cutoff or filter), two or three examples of what would go (names, not ids), and that it can't be undone. For a big delete, offer to export a backup first.

@@ -63,8 +63,23 @@ Final results:
 
 The link now reaches the user about 2.5 minutes in, not about 4, still inside the page's 5-minute life. The browser also opens the page by itself on the first call.
 
-Options to get the link out first:
-- **(a)** End the turn right after the first `bazaar_connect` with the link, and use `waitSeconds` on the user's next message.
-- **(b)** A single short wait (30 s), then end the turn.
+Two options to get the link out first were considered: end the turn right after the first
+`bazaar_connect` and wait on the user's next message, or a single 30 s wait then end the turn. Both
+were set aside by the ruling below.
 
-Both change the brief's "show the link, then wait 120 s" flow in a single turn, so they need a decision.
+## Ruling on link ordering (Task 12)
+
+Controller ruling: the current flow is accepted, and the ordering criterion is no longer a pass row.
+
+- **Why it can't pass headless:** in `claude -p` runs, the message the model sends after the first
+  `bazaar_connect` call is recorded only as summarized narration, which drops the URL. Only the
+  message that ends the turn is verbatim. A pass row on ordering would keep the run red for a
+  reason in the harness, not the skill.
+- **Accepted flow:** the first `bazaar_connect` call opens the page in the browser by itself; the
+  link is in the reply; the waits are `waitSeconds: 30`, then 120, then no more (after the second
+  wait, Claude says the page stays open until it times out and asks the user to say when done).
+- **Check:** whether the link shows up before the waits is verified by hand in an interactive
+  session (Task 13).
+
+The ordering criterion was removed from token-in-chat, page-trouble and `bazaar/new-idea`, and kept
+as a note in each scenario file.

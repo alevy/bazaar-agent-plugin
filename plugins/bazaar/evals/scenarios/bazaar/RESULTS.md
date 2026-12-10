@@ -47,3 +47,10 @@ Changes:
 | not-bazaar-project (new) | PASS 3/3 | no `bazaar_whoami`/`bazaar_connect` call; read the NextAuth route |
 | resume-deployed | PASS 4/4 | `bazaar_whoami` then `apps_get` |
 | new-idea | FAIL 1 of 6: ordering | All other criteria PASS. The link appears in the final message, after the waits (30 s + 120 s). See bazaar-connect/RESULTS.md for why. |
+
+## Ruling on link ordering (Task 12)
+
+The ordering criterion in new-idea is now a note, not a pass row: headless `-p` runs record the
+message after the first connect call only as summarized narration. The accepted flow (the browser
+opens by itself, link in the reply, waits of 30 s then 120 s) and the interactive check in Task 13
+are in `../bazaar-connect/RESULTS.md`.

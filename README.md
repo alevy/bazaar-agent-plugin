@@ -18,7 +18,7 @@ Most apps are about sharing, so you need to see them as more than one person. Wh
 
 - **Each person has their own address.** You open the app at `http://localhost:5173/`, Dana at `http://dana.localhost:5173/`, Sam at `http://sam.localhost:5173/`. Each address keeps its own login, so you can have everyone logged in side by side, in separate tabs of the same browser. Logging in only asks for the person's email (for example `dana@example.com`); there are no passwords.
 - **Use Chrome or Firefox.** Safari doesn't reliably open the `name.localhost` addresses; there you can use two people at a time, at `http://localhost:5173/` and `http://127.0.0.1:5173/`.
-- **Claude can set the scene.** Ask for a starting point ("Dana's dinner with Sam already invited") and Claude fills in the test data as those people. Claude can also try the steps itself in a browser as different people after a change, and tells you what it checked.
+- **Claude can set the scene.** Ask for a starting point ("Dana's dinner with Sam already invited") and Claude fills in the test data as those people. When it can run a browser on this computer, Claude can also try the steps itself as different people after a change, and tells you what it checked.
 - **Nothing here is real.** The test copy never touches your real Bazaar account, and you don't need one until the app goes online. The pretend people and their data last until the test copy restarts (at the latest, when your Claude session ends), and they don't come along when the app goes online: there, real people log in with their own Bazaar accounts and join through your invites.
 
 If Claude runs somewhere other than your computer (a cloud session), links like `localhost` can't open in your browser, so it builds against your real Bazaar account instead. To test sharing then, use a second Bazaar account in a private window. When Claude can't tell where it's running, it asks you once.
@@ -56,7 +56,7 @@ Replace `<path-or-repo>` with the folder where you saved this repository, or its
 ### What you need
 
 - [Node.js](https://nodejs.org) 20 or newer, and git. To test as several people on your computer (the test copy), Node.js 24 or newer; with an older one, Claude builds against your real Bazaar account instead.
-- A Bazaar account.
+- A Bazaar account (to put an app online, or when Claude can't use the test copy).
 - To put an app online: a GitHub account and the [GitHub CLI](https://cli.github.com) (`gh`). Claude asks you to sign in to GitHub yourself when it's needed.
 
 ## Connecting your Bazaar account

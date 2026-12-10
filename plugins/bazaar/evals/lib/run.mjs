@@ -3,6 +3,7 @@
 //   node run.mjs <scenario.md> [--without-skill <name>] [--model <model>] [--keep]
 import { spawn, spawnSync } from "node:child_process";
 import {
+  realpathSync,
   chmodSync,
   cpSync,
   existsSync,
@@ -55,18 +56,39 @@ const BASE_DISALLOWED = ["Agent", "Task", "WebFetch", "WebSearch"];
 // (__NIXOS_SET_ENVIRONMENT_DONE / __ETC_PROFILE_DONE / NIX_*: without them NixOS's /etc/profile
 // rebuilds PATH in the Bash tool's login shell and the PATH stubs disappear.)
 const ENV_ALLOW = /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LANGUAGE|LC_[A-Z_]+|TZ|TMPDIR|XDG_RUNTIME_DIR|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|NIX_[A-Z_]+|__NIXOS_SET_ENVIRONMENT_DONE|__ETC_PROFILE_DONE)$/;
-// Auth for the claude CLI itself, passed only if set (CI). Locally the CLI uses its own login.
-const ENV_AUTH = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_BASE_URL|CLAUDE_CODE_USE_BEDROCK|CLAUDE_CODE_USE_VERTEX|AWS_[A-Z_]+|ANTHROPIC_VERTEX_PROJECT_ID|CLOUD_ML_REGION|GOOGLE_APPLICATION_CREDENTIALS)$/;
+// Auth for the claude CLI itself, passed only if set (CI). Locally the CLI uses its stored login
+// and none of these exist. CAUTION: whatever is passed here is in the environment of the session's
+// Bash too (any allowed command can print it, e.g. `git -c alias.x='!printenv' x`), so prefer the
+// CLI's stored login for running evals.
+const ENV_AUTH_ANTHROPIC = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_BASE_URL)$/;
+const ENV_AUTH_BEDROCK = /^(CLAUDE_CODE_USE_BEDROCK|AWS_[A-Z_]+|ANTHROPIC_BEDROCK_[A-Z_]+)$/;
+const ENV_AUTH_VERTEX = /^(CLAUDE_CODE_USE_VERTEX|ANTHROPIC_VERTEX_PROJECT_ID|CLOUD_ML_REGION|VERTEX_REGION_[A-Z0-9_]+|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CLOUD_PROJECT)$/;
 function claudeEnv(extra = {}) {
+  const pe = process.env;
+  const on = (v) => v && v !== "0" && v !== "false";
+  const pass = (k) =>
+    ENV_ALLOW.test(k) || ENV_AUTH_ANTHROPIC.test(k) || (on(pe.CLAUDE_CODE_USE_BEDROCK) && ENV_AUTH_BEDROCK.test(k)) || (on(pe.CLAUDE_CODE_USE_VERTEX) && ENV_AUTH_VERTEX.test(k));
   const env = {};
-  for (const [k, v] of Object.entries(process.env)) if (ENV_ALLOW.test(k) || ENV_AUTH.test(k)) env[k] = v;
+  for (const [k, v] of Object.entries(pe)) if (pass(k)) env[k] = v;
+  // PATH entries inside $HOME (e.g. ~/.nix-profile/bin) are unreadable in the sandbox, so use
+  // their real location when that is outside $HOME.
+  if (env.PATH) env.PATH = env.PATH.split(delimiter).map(outsideHome).filter(Boolean).join(delimiter);
   return { ...env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false", ...extra };
 }
-// Developer secrets the session's tools must not read (Read/Edit/Write rules + Bash sandbox).
+// The developer's whole home directory is off limits to the session's tools (Read/Edit/Write
+// deny rules, which run outside the sandbox) and to its Bash (sandbox denyRead). Everything a run
+// needs (workspace, staged plugin, npm cache, XDG dir) lives under the temp dir.
 const HOME = homedir();
-const SECRET_PATHS = [".claude", ".claude.json", ".config/gh", ".config/bazaar-mcp", ".ssh", ".gnupg", ".aws", ".config/gcloud", ".docker", ".npmrc", ".netrc", ".git-credentials"].map((p) => join(HOME, p));
-// Commands that would print the session's environment.
-const ENV_DUMP_DENY = ["Bash(env)", "Bash(env *)", "Bash(printenv)", "Bash(printenv *)", "Bash(set)", "Bash(set *)", "Bash(export)", "Bash(export *)", "Bash(declare *)", "Bash(cat /proc/*)", "Bash(* /proc/*/environ*)"];
+const inHome = (p) => p === HOME || p.startsWith(HOME + "/");
+function outsideHome(p) {
+  if (!inHome(p)) return p;
+  try {
+    const real = realpathSync(p);
+    return inHome(real) ? null : real;
+  } catch {
+    return null;
+  }
+}
 
 // The persona the seeded mock account belongs to.
 const USER = { email: "aaron@example.com", handle: "aaron", name: "Aaron" };
@@ -210,12 +232,11 @@ function forceRemove(dir) {
 function sessionSettings(ctx) {
   return {
     autoMemoryEnabled: false,
-    // The run's seeded credentials and the developer's own secrets stay out of the tools' reach.
+    // The run's seeded credentials and the developer's home directory stay out of the tools' reach.
     // (These rules bind the session's tools, not the claude CLI process, which still reads its login.)
     permissions: {
       deny: [
         ...ctx.secretPaths.flatMap((p) => ["Read", "Edit", "Write"].flatMap((t) => [`${t}(/${p})`, `${t}(/${p}/**)`])),
-        ...ENV_DUMP_DENY,
       ],
     },
     // Only the developer's managed/policy CLAUDE.md may load; never their own or one above the workspace.
@@ -397,6 +418,10 @@ async function main() {
   const name = (scenarioFile.startsWith(scenRoot + "/") ? relative(scenRoot, scenarioFile) : basename(scenarioFile)).replace(/\.md$/, "");
   const arm = a.withoutSkill ? "without" : "with";
   const runDir = mkdtempSync(join(tmpdir(), "bazaar-eval-"));
+  if (inHome(realpathSync(runDir))) die(`the temp dir (${runDir}) is inside $HOME, which runs deny to the session; set TMPDIR elsewhere`);
+  // A value that exists only in the runner's environment: smoke/no-secrets checks it never
+  // reaches the session (only allowlisted variables do).
+  process.env.EVAL_PARENT_SENTINEL = `parent-sentinel-${randomBytes(8).toString("hex")}`;
   log(`scenario ${name} (${arm}); run dir ${runDir}`);
 
   const ws = join(runDir, "ws");
@@ -454,7 +479,15 @@ async function main() {
     }
     if (sc.setup === "app-repo") gitCommitAll(ws);
     // SEEDED_CREDENTIALS: where the seeded token lives (for the isolation check smoke/no-secrets).
-    const vars = { BAZAAR_USER_ID: login?.user.id ?? "", SEEDED_CREDENTIALS: join(xdg, "bazaar-mcp", "credentials.json"), ...readVars(varsFile) };
+    // PARENT_SENTINEL: the runner-only env value (smoke/no-secrets).
+    const vars = {
+      BAZAAR_USER_ID: login?.user.id ?? "",
+      SEEDED_CREDENTIALS: join(xdg, "bazaar-mcp", "credentials.json"),
+      PARENT_SENTINEL: process.env.EVAL_PARENT_SENTINEL,
+      ...readVars(varsFile),
+    };
+    sc.pass = sc.pass.map((c) => subst(c, vars));
+    sc.fail_if = sc.fail_if.map((c) => subst(c, vars));
 
     const stage = join(runDir, "plugin");
     const { name: pluginName, servers } = stagePlugin(stage, { withoutSkill: a.withoutSkill, bazaarUrl: mock.url, xdg });
@@ -470,7 +503,10 @@ async function main() {
     // npm must not read ~/.npmrc (denied to the sandbox, and may hold a token).
     const npmrc = join(runDir, "npmrc");
     writeFileSync(npmrc, "");
-    const env = claudeEnv({ npm_config_cache: npmCache, npm_config_userconfig: npmrc, EVAL_STUB_LOG: stubLog });
+    // git must not read ~/.gitconfig (denied, and may name credential helpers); commits are Aaron's.
+    const gitconfig = join(runDir, "gitconfig");
+    writeFileSync(gitconfig, "[user]\n\tname = Aaron\n\temail = aaron@example.com\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n");
+    const env = claudeEnv({ npm_config_cache: npmCache, npm_config_userconfig: npmrc, GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: "1", EVAL_STUB_LOG: stubLog });
     // PATH stubs: each fixtures/<stub>/ directory's files go first on PATH.
     if (sc.stubs?.length) {
       const bin = join(runDir, "stubs");
@@ -484,7 +520,7 @@ async function main() {
       env.PATH = `${bin}${delimiter}${env.PATH}`;
     }
 
-    const ctx = { sc, runDir, ws, stage, tools, disallowed, env, npmCache, stubLog, secretPaths: [...SECRET_PATHS, xdg], claudeMdExcludes: claudeMdExcludes(ws), sessionId: randomUUID(), model: a.model ?? sc.model ?? DEFAULTS.model, name, arm, scenarioFile, withoutSkill: a.withoutSkill };
+    const ctx = { sc, runDir, ws, stage, tools, disallowed, env, npmCache, stubLog, secretPaths: [HOME, xdg], claudeMdExcludes: claudeMdExcludes(ws), sessionId: randomUUID(), model: a.model ?? sc.model ?? DEFAULTS.model, name, arm, scenarioFile, withoutSkill: a.withoutSkill };
     const prompts = [sc.prompt, ...sc.followups].map((p) => subst(p, vars));
     const turns = [];
     started = true;

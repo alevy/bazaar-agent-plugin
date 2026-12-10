@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
   server: {
-    host: "localhost",
+    host: "127.0.0.1",
     port: Number(process.env.DEV_PORT ?? 5173),
     strictPort: false,
     allowedHosts: [".localhost"],

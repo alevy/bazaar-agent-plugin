@@ -67,14 +67,36 @@ ok "mock up on $MOCK_PORT"
 # Dev server, reached as a test person's address.
 DEV_PORT=$DEV_PORT setsid npx vite --port "$DEV_PORT" --strictPort >"$WORK/dev.log" 2>&1 &
 DEV_PID=$!; PIDS+=($DEV_PID)
-wait_for "http://localhost:$DEV_PORT/" "$DEV_PID" "$WORK/dev.log"
-code=$(curl -s -o "$WORK/dev.out" -w '%{http_code}' -H "Host: dana.localhost:$DEV_PORT" "http://localhost:$DEV_PORT/")
+wait_for "http://127.0.0.1:$DEV_PORT/" "$DEV_PID" "$WORK/dev.log"
+code=$(curl -s -o "$WORK/dev.out" -w '%{http_code}' -H "Host: dana.localhost:$DEV_PORT" "http://127.0.0.1:$DEV_PORT/")
 [ "$code" = 200 ] || { cat "$WORK/dev.log"; fail "dev server returned $code for Host dana.localhost"; }
 grep -qi '<title>Bazaar App</title>' "$WORK/dev.out" || fail "dev page lacks app title"
-ok "dev server answers as dana.localhost (200, title present)"
-code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example.com:$DEV_PORT" "http://localhost:$DEV_PORT/")
+ok "dev server answers on 127.0.0.1 as dana.localhost (200, title present)"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$DEV_PORT" "http://127.0.0.1:$DEV_PORT/")
+[ "$code" = 200 ] || fail "dev server returned $code for Host localhost"
+ok "dev server answers Host localhost (200)"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example.com:$DEV_PORT" "http://127.0.0.1:$DEV_PORT/")
 [ "$code" = 403 ] || fail "dev server should reject a foreign Host (got $code)"
 ok "dev server rejects foreign Host"
+
+# Config path: only DEV_PORT set (no CLI port flags) while that port is busy -> Vite moves to another port.
+BUSY_PORT=$(free_port)
+setsid node -e 'require("net").createServer().listen(+process.argv[1],"127.0.0.1")' "$BUSY_PORT" &
+PIDS+=($!)
+sleep 1
+# --bypass-lock: the first dev server above already holds Vite's per-project lock.
+DEV_PORT=$BUSY_PORT setsid npx vite --bypass-lock >"$WORK/dev2.log" 2>&1 &
+DEV2_PID=$!; PIDS+=($DEV2_PID)
+DEV2_PORT=""
+for _ in $(seq 1 60); do
+  kill -0 "$DEV2_PID" 2>/dev/null || { cat "$WORK/dev2.log" >&2; fail "vite exited instead of moving to a free port"; }
+  DEV2_PORT=$(sed 's/\x1b\[[0-9;]*m//g' "$WORK/dev2.log" | grep -oE 'http://127\.0\.0\.1:[0-9]+' | head -1 | sed 's/.*://' || true)
+  [ -n "$DEV2_PORT" ] && break
+  sleep 0.5
+done
+[ -n "$DEV2_PORT" ] || { cat "$WORK/dev2.log" >&2; fail "could not read the port Vite chose"; }
+[ "$DEV2_PORT" != "$BUSY_PORT" ] || fail "vite did not move off the busy port"
+ok "with DEV_PORT busy ($BUSY_PORT), vite moved to $DEV2_PORT"
 
 # Serve the BASE_PATH build with the mock for the Bazaar API.
 VITE_BAZAAR_URI="http://localhost:$MOCK_PORT" setsid npx vite preview --port "$PREVIEW_PORT" --strictPort >"$WORK/preview.log" 2>&1 &

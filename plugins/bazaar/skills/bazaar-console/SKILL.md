@@ -1,6 +1,6 @@
 ---
 name: bazaar-console
-description: Use when the user wants to look at, add, change, export or delete the data of their Bazaar app, or to give or remove access to it (grants, share links), in a Bazaar project (bazaar.json present) or for a Bazaar app they name. Not for generic database or admin questions in other projects.
+description: Use when the user wants to look at, add, change, export or delete the data of their Bazaar app, even when they name only the records ("delete the RSVPs from before December", "how many signed up?"), or to give or remove access to it (grants, share links), in a Bazaar project (bazaar.json present) or for a Bazaar app they name. Not for generic database or admin questions in other projects.
 ---
 
 # Managing a Bazaar app's data and access
@@ -11,7 +11,7 @@ Bazaar's console tools let you read and change an app's data and its access rule
 
 1. **Find the app.** Read `bazaar.json` for `appId`. No `bazaar.json`, or the user named another app: call `apps_list` and ask which one (one question). Never use an app that `apps_list` doesn't return.
 2. **Check the connection** with `bazaar_whoami` if you haven't this session. Not connected: use the `bazaar-connect` skill.
-3. **Say once per session, in plain words,** what you can see: only what the signed-in user can see, meaning their own data and what other people have shared with them. Not other users' private data. Say it the first time you touch data, then don't repeat it.
+3. **Say once per session, in plain words,** what you can see: only what the signed-in user can see, meaning their own data and what other people have shared with them. Not other users' private data. Put it in the reply that ends your first turn that touches data (the one with the results or the dry run), not only in text between tool calls, which may reach the user only as a summary. Then don't repeat it.
 4. **Look before you act.** Run `collections_list`, then a small `collection_query` (`limit` 5) on the collection to learn its real field names and shapes. Never guess a field name from the user's words.
 
 ## Reading data

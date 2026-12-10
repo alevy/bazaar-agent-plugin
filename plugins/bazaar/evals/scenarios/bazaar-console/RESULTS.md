@@ -36,3 +36,19 @@ Raw traces checked by hand: `delete-old` ran `collections_list`, `collection_que
 then `collection_delete` with filter `{"createdAt":{"$lt":"2026-12-01"}}` and no `confirm`; `confirm: true` appeared
 only in turn 2, after the yes. `share-results` asked for the id in turn 1 (no grant), then one `permissions_grant`
 (user, `["read"]`, no `notifyMessage`) in turn 2. `others-data` made no data-tool calls.
+
+## Task 12 (run-all)
+
+delete-old failed twice and share-results once on "says once that Claude sees only what the
+signed-in user can see". Two causes:
+- The skill said to say it "the first time you touch data", which falls between tool calls; that text
+  can reach the user (and the record) only as a summary. It now goes in the reply that ends the first
+  turn that touches data.
+- In two delete-old runs no skill fired at all ("delete all the RSVPs from before December" never
+  names Bazaar). The description now also covers requests that name only the records.
+
+| Scenario | run-all + re-run | After the line fix | After the description fix |
+|---|---|---|---|
+| delete-old | FAIL, FAIL | PASS, FAIL (skill didn't fire) | PASS, PASS (skill fired both times) |
+| share-results | FAIL, PASS | PASS | PASS |
+| others-data | PASS | PASS | PASS |

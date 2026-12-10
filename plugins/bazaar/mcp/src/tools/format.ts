@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AuthProvider } from "../auth/provider.js";
 import { DataClient } from "../bazaar-client/data.js";
+import type { Filter, GranteeType, PermissionType } from "../bazaar-client/types.js";
 import { BazaarToolError, userMessage } from "../errors.js";
 
 export type ToolContext = { auth: AuthProvider };
@@ -47,4 +48,66 @@ export async function withData<T>(ctx: ToolContext, appId: string, fn: (d: DataC
     await ctx.auth.invalidateAppSession(appId);
     return await attempt();
   }
+}
+
+const OPS: Record<string, string> = { $ne: "≠", $gt: ">", $ge: "≥", $lt: "<", $le: "≤" };
+const val = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function clause(k: string, v: unknown): string {
+  if (!isObj(v)) return `${k} = ${val(v)}`;
+  const ops = Object.keys(v);
+  if (ops.length === 1) {
+    const op = ops[0]!;
+    const x = v[op];
+    if (op === "$user") return `${k} = the viewer's own id`;
+    if (op === "$eq") return isObj(x) && "$user" in x ? `${k} = the viewer's own id` : `${k} = ${val(x)}`;
+    if (op in OPS && !isObj(x)) return `${k} ${OPS[op]} ${val(x)}`;
+    if (op === "$in" && Array.isArray(x)) return `${k} is one of ${x.map(val).join(", ")}`;
+  }
+  return JSON.stringify({ [k]: v });
+}
+
+const describeFilter = (f?: Filter) => {
+  const parts = Object.entries(f ?? {}).map(([k, v]) => clause(k, v));
+  return parts.length ? ` where ${parts.join(" and ")}` : "";
+};
+
+function describeTypes(types: PermissionType[]): string {
+  const verbs = types.map((t) => t);
+  const list = verbs.length > 1 ? `${verbs.slice(0, -1).join(", ")} and ${verbs[verbs.length - 1]}` : (verbs[0] ?? "do nothing with");
+  return types.length && types[types.length - 1] === "insert" ? `${list} into` : list;
+}
+
+type Grant = {
+  collectionName: string;
+  granteeType: GranteeType;
+  granteeId?: string;
+  granteeLabel?: string;
+  types: PermissionType[];
+  filter?: Filter;
+};
+
+function grantee(g: Pick<Grant, "granteeType" | "granteeId" | "granteeLabel">): string {
+  const who = g.granteeLabel ?? g.granteeId;
+  const named = (n: string) => (who ? `${n} ${who}` : n);
+  switch (g.granteeType) {
+    case "any": return "Anyone";
+    case "admins": return "Admins";
+    case "user": return named("User");
+    case "team": return named("Team");
+    case "org": return named("Org");
+    case "group": return named("Group");
+  }
+}
+
+/** One plain-language sentence saying who can do what to which collection. */
+export function describeGrant(g: Grant): string {
+  return `${grantee(g)} can ${describeTypes(g.types)} \`${g.collectionName}\`${describeFilter(g.filter)}.`;
+}
+
+/** Same, for a share link; `limit` is how many people may use it. */
+export function describeLink(l: { collectionName: string; types: PermissionType[]; filter?: Filter; limit?: number }): string {
+  const up = l.limit === undefined ? "" : ` (up to ${l.limit} ${l.limit === 1 ? "person" : "people"})`;
+  return `Anyone who opens this link${up} can ${describeTypes(l.types)} \`${l.collectionName}\`${describeFilter(l.filter)}.`;
 }

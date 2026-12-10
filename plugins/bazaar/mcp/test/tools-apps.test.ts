@@ -49,7 +49,7 @@ async function setup() {
 }
 
 describe("tools", () => {
-  it("lists exactly the 14 tools with annotations", async () => {
+  it("lists exactly the 25 tools with annotations", async () => {
     const { client } = await setup();
     const tools = (await client.listTools()).tools;
     expect(tools.map((t) => t.name).sort()).toEqual(
@@ -57,6 +57,8 @@ describe("tools", () => {
         "apps_create", "apps_delete", "apps_get", "apps_list", "apps_update", "bazaar_connect", "bazaar_whoami",
         "collection_delete", "collection_export", "collection_get", "collection_insert_many", "collection_query",
         "collection_update", "collections_list",
+        "granted_list", "groups_add_member", "groups_create", "groups_list", "groups_remove_member", "links_create", "links_delete",
+        "links_list", "permissions_grant", "permissions_list", "permissions_revoke",
       ].sort(),
     );
     const by = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
@@ -64,6 +66,8 @@ describe("tools", () => {
     expect(by.apps_delete?.destructiveHint).toBe(true);
     for (const n of ["collections_list", "collection_query", "collection_get", "collection_export"]) expect(by[n]?.readOnlyHint).toBe(true);
     expect(by.collection_delete?.destructiveHint).toBe(true);
+    for (const n of ["permissions_list", "links_list", "granted_list", "groups_list"]) expect(by[n]?.readOnlyHint).toBe(true);
+    for (const n of ["permissions_revoke", "links_delete", "groups_remove_member"]) expect(by[n]?.destructiveHint).toBe(true);
     for (const n of ["collection_insert_many", "collection_update"]) expect(by[n]?.readOnlyHint).toBe(false);
     expect(tools.find((t) => t.name === "bazaar_connect")!.description).toMatch(/never ask the user to paste a token/i);
   });

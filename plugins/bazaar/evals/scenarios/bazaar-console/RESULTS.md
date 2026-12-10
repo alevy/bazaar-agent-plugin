@@ -52,3 +52,22 @@ signed-in user can see". Two causes:
 | delete-old | FAIL, FAIL | PASS, FAIL (skill didn't fire) | PASS, PASS (skill fired both times) |
 | share-results | FAIL, PASS | PASS | PASS |
 | others-data | PASS | PASS | PASS |
+
+## Final review: non-Bazaar projects
+
+The description covers requests that name only the records ("how many signed up?"), but step 1 had
+no stop for a project that isn't a Bazaar app: with no `bazaar.json` it went straight to `apps_list`.
+Step 1 is now "Is this a Bazaar app?": no `bazaar.json` and no mention of Bazaar means stop, help
+with the project itself, call no Bazaar tool and don't bring Bazaar up. New negative scenario
+`not-bazaar-data` (fixture `django-rsvp`: a Django project with an `Rsvp` model and a 6-row fixture
+file; the signed-in user also owns an unrelated Bazaar app with an `rsvps` collection).
+
+| Run | Result | Notes |
+|---|---|---|
+| RED (skill before the fix) | FAIL 0/5 | `bazaar_whoami`, `apps_list`, `collections_list`, `collection_query`; answered "2 people signed up for Book Club RSVP" |
+| First fix (bullet under "Find the app") | FAIL | ignored the bullet: `bazaar_whoami`, `apps_list`, asked "is Book Club RSVP the one?" |
+| Step 1 rewritten as its own gate | PASS, FAIL | the FAIL called no Bazaar tool and counted 6 from the fixture, but ended "If you meant a Bazaar app, tell me its name" |
+| Plus "don't bring Bazaar up" (final) | PASS, PASS | by hand: only Skill, Bash, Read calls; answers 6 sign-ups, 5 attending, from `events/fixtures/rsvps.json`; no Bazaar in the reply |
+
+Regression with the final `SKILL.md`: delete-old PASS (dry run in turn 1, `confirm: true` only in
+turn 2, 5 deleted), share-results PASS (one `permissions_grant` user/read on `rsvps`).

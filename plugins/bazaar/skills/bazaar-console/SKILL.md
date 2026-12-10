@@ -9,10 +9,11 @@ Bazaar's console tools let you read and change an app's data and its access rule
 
 ## Before the first action
 
-1. **Find the app.** Read `bazaar.json` for `appId`. No `bazaar.json`, or the user named another app: call `apps_list` and ask which one (one question). Never use an app that `apps_list` doesn't return.
-2. **Check the connection** with `bazaar_whoami` if you haven't this session. Not connected: use the `bazaar-connect` skill.
-3. **Say once per session, in plain words,** what you can see: only what the signed-in user can see, meaning their own data and what other people have shared with them. Not other users' private data. Put it in the reply that ends your first turn that touches data (the one with the results or the dry run), not only in text between tool calls, which may reach the user only as a summary. Then don't repeat it.
-4. **Look before you act.** Run `collections_list`, then a small `collection_query` (`limit` 5) on the collection to learn its real field names and shapes. Never guess a field name from the user's words.
+1. **Is this a Bazaar app?** Look at the folder (`ls`) and read `bazaar.json`. **No `bazaar.json`, and the user's messages don't say "Bazaar" or name one of their Bazaar apps:** the question is about this folder's own project (a Django, Rails or other app with its own database), even when it sounds like app data ("how many signed up?"). This skill being loaded doesn't make it a Bazaar question. Stop using this skill, help with their project as it is from its own files, and call no Bazaar tool, not even `bazaar_whoami` or `apps_list`. Don't bring Bazaar up in the reply either (no "if you meant a Bazaar app…"): they never mentioned it.
+2. **Find the app.** `appId` from `bazaar.json`. No `bazaar.json` but the user mentioned Bazaar, or named another app: call `apps_list` and ask which one (one question). Never use an app that `apps_list` doesn't return.
+3. **Check the connection** with `bazaar_whoami` if you haven't this session. Not connected: use the `bazaar-connect` skill.
+4. **Say once per session, in plain words,** what you can see: only what the signed-in user can see, meaning their own data and what other people have shared with them. Not other users' private data. Put it in the reply that ends your first turn that touches data (the one with the results or the dry run), not only in text between tool calls, which may reach the user only as a summary. Then don't repeat it.
+5. **Look before you act.** Run `collections_list`, then a small `collection_query` (`limit` 5) on the collection to learn its real field names and shapes. Never guess a field name from the user's words.
 
 ## Reading data
 

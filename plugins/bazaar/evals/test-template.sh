@@ -63,6 +63,12 @@ setsid node "$BZR" -i local-demo -u "http://localhost:$DEV_PORT" -p "$MOCK_PORT"
 MOCK_PID=$!; PIDS+=($MOCK_PID)
 wait_for "http://localhost:$MOCK_PORT/" "$MOCK_PID" "$WORK/mock.log"
 ok "mock up on $MOCK_PORT"
+# Each test person's app talks to the mock under their own host name (own login, own localStorage).
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: dana.localhost:$MOCK_PORT" "http://127.0.0.1:$MOCK_PORT/api/v1/apps")
+case "$code" in 000|403|421|5*) fail "mock did not answer Host dana.localhost (got $code)";; esac
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: dana.localhost:$MOCK_PORT" "http://127.0.0.1:$MOCK_PORT/")
+[ "$code" = 200 ] || fail "mock login page did not answer Host dana.localhost (got $code)"
+ok "mock answers as dana.localhost:$MOCK_PORT (login page 200)"
 
 # Dev server, reached as a test person's address.
 DEV_PORT=$DEV_PORT setsid npx vite --port "$DEV_PORT" --strictPort >"$WORK/dev.log" 2>&1 &
@@ -78,6 +84,20 @@ ok "dev server answers Host localhost (200)"
 code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example.com:$DEV_PORT" "http://127.0.0.1:$DEV_PORT/")
 [ "$code" = 403 ] || fail "dev server should reject a foreign Host (got $code)"
 ok "dev server rejects foreign Host"
+
+# The dev bundle derives the test copy's host from the page (dana.localhost -> dana.localhost:<mock>).
+curl -s -H "Host: dana.localhost:$DEV_PORT" "http://127.0.0.1:$DEV_PORT/src/bazaar.ts" >"$WORK/bazaar.dev.js"
+grep -q 'window.location.hostname' "$WORK/bazaar.dev.js" || fail "dev bundle does not derive the Bazaar host from the page"
+node -e '
+const src=require("fs").readFileSync(process.argv[1],"utf8");
+const m=/export function testCopyUri\([^)]*\)\s*\{[\s\S]*?\n\}/.exec(src);
+if(!m) { console.error("FAIL: testCopyUri not found in dev bundle"); process.exit(1); }
+const f=new Function(m[0].replace(/^export /,"")+"; return testCopyUri;")();
+const eq=(a,b)=>{ if(a!==b){ console.error("FAIL: "+a+" !== "+b); process.exit(1);} };
+eq(f("http://127.0.0.1:3377","dana.localhost"),"http://dana.localhost:3377");
+eq(f("http://localhost:3377","127.0.0.1"),"http://127.0.0.1:3377");
+eq(f("https://cloud.bzr.dev","dana.localhost"),"https://cloud.bzr.dev");' "$WORK/bazaar.dev.js"
+ok "dev bundle: testCopyUri swaps a loopback test-copy host for the page host, leaves cloud alone"
 
 # Config path: only DEV_PORT set (no CLI port flags) while that port is busy -> Vite moves to another port.
 BUSY_PORT=$(free_port)

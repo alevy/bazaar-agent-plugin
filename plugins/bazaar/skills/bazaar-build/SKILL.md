@@ -37,7 +37,7 @@ The dev port is `bazaar.json` `devPort` (5173 when missing). Every address below
 
 - **No `package.json`, or a placeholder one without `@bzr/bazaar` in its dependencies:** copy this skill's `template/` folder (next to this file) into the project with `cp -rn <this skill's directory>/template/. .`, run on its own. `-n` never overwrites, so `docs/`, `bazaar.json` and `README.md` stay. It adds `package.json`, `package-lock.json`, `index.html`, `vite.config.ts`, `tsconfig.json`, `src/`, `.gitignore`. A placeholder `package.json`, `index.html` or `src/main.ts` that was already there: copy the template's version over it explicitly. If `cp` isn't allowed, recreate each template file with Read + Write, keeping its pinned versions (skip `package-lock.json`; `npm install` writes one). That's an internal detail; don't report it to the user.
 - **An existing Bazaar app:** change it in place.
-- Keep `src/bazaar.ts`: it sets `appId` from `VITE_BAZAAR_APP_ID` (else `bazaar.json`) and `bazaarUri` from `VITE_BAZAAR_URI` (else `https://cloud.bzr.dev`). Never remove either fallback, or the dev server talks to a mock nobody started. Keep `vite.config.ts` (it lets test people open `<name>.localhost`).
+- Keep `src/bazaar.ts`: it sets `appId` from `VITE_BAZAAR_APP_ID` (else `bazaar.json`) and exports `BAZAAR_URI`: `VITE_BAZAAR_URI` (else `https://cloud.bzr.dev`), with the test copy's host swapped for the page's own in dev, so each test person has their own login. Never remove the fallbacks or the swap, or the dev server talks to a mock nobody started, or every test person turns out to be the same one. Code that needs the Bazaar address imports `BAZAAR_URI` from `./bazaar`; never read `VITE_BAZAAR_URI` directly. Keep `vite.config.ts` (it lets test people open `<name>.localhost`).
 - Set the app name in `package.json` (`name`, lowercase with dashes) and `index.html` `<title>`.
 - Replace the template's demo `src/main.ts` (notes + "share all my notes" link) entirely; don't keep its link unless the brief asks for links.
 - **Then run `npm install` right away, as its own command**, so the SDK's `.d.ts` files are there while you write code. Do this even if `cp`, `ls` or another command was refused: refusals are per command (a session may allow only `npm`, `git` and a few others), so a refused `cp` says nothing about `npm`.
@@ -54,7 +54,7 @@ The dev port is `bazaar.json` `devPort` (5173 when missing). Every address below
 - Write the returned id into `bazaar.json` as `appId` (keep the other keys).
 - Tell the user in one line: the app is registered under their Bazaar account; for now it only accepts logins from their own computer, and publishing adds the real address later.
 
-If `appId` is set, call `apps_get` and check `http://localhost:<devPort>` is a redirect URI; add it with `apps_update` if missing.
+In cloud mode, if `appId` is set, call `apps_get` and check `http://localhost:<devPort>` is a redirect URI; add it with `apps_update` if missing.
 
 ## 3. Write the app
 
@@ -66,7 +66,7 @@ Implement **every screen in the brief's Screens section**, in the look from `sty
 |---|---|
 | Share with a person (2) | Find the person with `bzr.social.getUser({ handle })` (or `bzr.social.openPopup`); `bzr.permissions.create` with `GranteeType.USER` and a `filter` scoped to the one thing, on **each** collection involved (a list and its items = two grants); store the permission ids; Remove calls `bzr.permissions.delete` on all of them. `TeamDoesNotExist` = "no Bazaar user with that handle". |
 | View vs edit | View = READ. Edit = READ + UPDATE, plus INSERT and DELETE on child items. Switching = create the new grants, then delete the old. |
-| Share link (3) | `bzr.permissions.links.create` per collection, small `limit`, description <= 30 chars, a Turn off button (`links.delete`). In a context, show `<bazaarUri>/l/<link.id>`, not `link.url`. |
+| Share link (3) | `bzr.permissions.links.create` per collection, small `limit`, description <= 30 chars, a Turn off button (`links.delete`). In a context, show `${BAZAAR_URI}/l/${link.id}` (`BAZAAR_URI` from `./bazaar`), not `link.url`. |
 | Group / household (4) | `bzr.permissions.groups.create` (needs >= 1 member), `addMember`, `removeMember` (not the last member: delete the group), `GranteeType.GROUP` grants with filters. Group grants are invisible to `granted.list`, so also give each member the pointer the brief names (e.g. a USER READ grant on a `memberships` doc holding the owner id), and delete it on removal. |
 | Shared with me (5) | `bzr.permissions.granted.list` (and `granted.subscribe` for live updates), plus the pointer docs for groups; read and **write** the owner's data through `bzr.createContext({ ownerId })`, never `bzr.collection`, which is your own database. Show who shared it and view/edit; Leave = `granted.delete`. Handle `NoPermission` when access is revoked, and treat `CollectionDoesNotExist` as empty (e.g. a shared list whose owner never added an item). |
 | Anyone can submit (6) | `GranteeType.ANY` INSERT only, filtered so submitters can't forge the author (`{ submittedBy: "$user" }`); no READ unless the brief says. |
@@ -114,7 +114,9 @@ If the command is refused or fails, don't retry in other ways: say in one plain 
 - Dana (founder): http://dana.localhost:5173/ (log in as dana@example.com)
 - Sam: http://sam.localhost:5173/ (log in as sam@example.com)
 
-Each address keeps its own login, so several people can be logged in side by side. The test login page only asks for an email. Safari doesn't reliably open `*.localhost` addresses: use Chrome or Firefox for them, or in Safari use http://localhost:<port>/ and http://127.0.0.1:<port>/, logging in as one person at a time. Need more people? `dev_people_add`.
+Each address keeps its own login (the app talks to the test copy under the same name, e.g. dana.localhost), so several people can be logged in side by side in one browser. The test login page only asks for an email. Safari doesn't reliably open `*.localhost` addresses: use Chrome or Firefox for them, or in Safari use http://localhost:<port>/ and http://127.0.0.1:<port>/, which keep separate logins, so two people at a time. Need more people? `dev_people_add`.
+
+**Opening a share or invite link as someone else:** a link made at Dana's address starts with `dana.localhost`. To open it as Sam, change that name at the start of the address to `sam` (`http://sam.localhost:<test copy port>/l/…`), log in as Sam if asked, and if it then lands on "you"'s address (http://localhost:<port>/, the app's main address), switch to Sam's own (http://sam.localhost:<port>/). Tell the user this whenever a flow has a link.
 
 Then **always offer a scenario**, even if the dev server didn't start: "Want me to set up a starting point, e.g. Dana's table with Sam's household already invited and next Thursday's dinner planned?" On a yes, seed it with the test copy's tools: `dev_as("<person>")`, then the data, sharing and group tools as that person, writing exactly the collections, fields and grants the app's own code would, so the app shows it. Say who did what. It lasts until the test copy restarts.
 
@@ -122,10 +124,10 @@ Then **always offer a scenario**, even if the dev server didn't start: "Want me 
 
 ## 7. Act out the flows (local mode)
 
-After fixing a bug, or when unsure a flow works, check it yourself before telling the user it does. Take the brief's Flows that involve more than one person and walk them in a browser as different test people: log in at each person's own address with their test email on the test login page, do the step, then open another person's address and check what they see.
+After fixing a bug, or when unsure a flow works, check it yourself before telling the user it does. Take the brief's Flows that involve more than one person and walk them in a browser as different test people: log in at each person's own address with their test email on the test login page, do the step, then open another person's address and check what they see. Open share or invite links as another person the way section 6 says (change the name at the start of the address, then switch to their own address if it lands on "you"'s).
 
 - Use Claude in Chrome (`mcp__claude-in-chrome__*`) or the desktop app's built-in browser if one is available (load its skill first).
-- Otherwise a headless Playwright script, never installed globally: `npm install --prefix .bazaar-dev/pw playwright@1.49.1`, then `npx --prefix .bazaar-dev/pw playwright install chromium` with `PLAYWRIGHT_BROWSERS_PATH=.bazaar-dev/pw/browsers`, and a script in `.bazaar-dev/pw/` (`.bazaar-dev/` is gitignored) that opens one browser context per person. Login may open a popup: wait for the new page and fill the email there.
+- Otherwise a headless Playwright script, never installed globally: `npm install --prefix .bazaar-dev/pw playwright@1.49.1`, then `PLAYWRIGHT_BROWSERS_PATH=.bazaar-dev/pw/browsers npx --prefix .bazaar-dev/pw playwright install chromium`, and a script in `.bazaar-dev/pw/` run with the same `PLAYWRIGHT_BROWSERS_PATH=.bazaar-dev/pw/browsers` (`.bazaar-dev/` is gitignored) that opens one browser context per person. Login may open a popup: wait for the new page and fill the email there.
 - Report in plain words what you checked: "I added a dish as Sam and confirmed Dana sees it."
 - If no browser can run here (no browser tool, and Playwright can't install or start), say so in one line and give the user the steps instead: which address to open as whom, what to do, and what the other person should then see.
 
@@ -138,7 +140,7 @@ In plain language, in this order:
 1. **What's built:** the screens, one line each.
 2. **Who can see what:** list **every permission or link the app's code can create**, one line each, e.g. "Share with a person: they can view (or edit) that one list and its items; you can remove them anytime." Include links (who can open them, how many times), groups, pointer grants, and any grant you made with a tool. Say "Nothing is public" when nothing is granted to everyone. If an action only looks like it removes access (e.g. leaving a household share only hides it on this device, because group grants have no granted entry to delete), say so.
 3. **How to try it:**
-   - Local: the address list from section 6 (one per person, with their test email and the Safari note), the scenario offer as a question (e.g. "Want me to set up Dana's table with Sam already invited?"), and what you checked in section 7 or the steps to try one flow as two people.
+   - Local: the address list from section 6 (one per person, with their test email and the Safari note), how to open a share or invite link as another person (section 6), the scenario offer as a question (e.g. "Want me to set up Dana's table with Sam already invited?"), and what you checked in section 7 or the steps to try one flow as two people.
    - Cloud: open http://localhost:<port> and log in. To test sharing, use a **second Bazaar account in a private window** (or another browser): share from the first account and check it appears for the second under "Shared with me" (or, for an owner-operated app, that the second account can do what the brief says once added).
 4. **Next:** changes, or putting it online (`bazaar:bazaar-deploy`). In local mode, say that going online creates the real app then, and test people and test data don't come along.
 
@@ -148,7 +150,8 @@ In plain language, in this order:
 |---|---|
 | `apps_create` or `bazaar_whoami` in local mode | `dev_start`; the real app comes at deploy |
 | The `local-…` test id in `bazaar.json` | It lives only in `.env.development.local` |
-| Telling local users to log in at one address | One address per person; each keeps its own login |
+| Telling local users to log in at one address | One address per person; each keeps its own login while the app uses `BAZAAR_URI` |
+| Opening Dana's invite link as Sam at `dana.localhost` | Change the name to `sam`, then Sam's own address |
 | Addresses on 5173 when Vite moved to another port | The port Vite printed; `dev_start({ devPort })` |
 | "It works" after a fix, unchecked | Act out the flow as two people (section 7), or say you couldn't |
 | A Share button that only saves a name in your own collection | `bzr.permissions.create` (or the brief's mechanism), with Remove |

@@ -1,15 +1,28 @@
 import { BazaarApp } from "@bzr/bazaar";
 import config from "../bazaar.json";
 
-// bazaarUri is always set explicitly: in dev the SDK would otherwise default to the mock.
+/**
+ * The Bazaar address the app talks to. Always set explicitly: in dev the SDK would otherwise
+ * default to the mock. With the local test copy (a loopback VITE_BAZAAR_URI, dev only), the host is
+ * swapped for the page's own, so dana.localhost:5173 logs in at dana.localhost:<mock port>: each
+ * test person gets their own login on the test copy instead of sharing one.
+ */
+export function bazaarUriFor(configured: string | undefined, dev: boolean, pageHost: string): string {
+  if (!configured) return "https://cloud.bzr.dev";
+  if (!dev) return configured;
+  const u = new URL(configured);
+  if (u.hostname !== "127.0.0.1" && u.hostname !== "localhost") return configured;
+  u.hostname = pageHost;
+  return u.origin;
+}
+
+export const BAZAAR_URI = bazaarUriFor(import.meta.env.VITE_BAZAAR_URI, import.meta.env.DEV, window.location.hostname);
+
 export const bzr = new BazaarApp({
   appId: import.meta.env.VITE_BAZAAR_APP_ID || config.appId,
   loginRedirectUri: window.location.origin + import.meta.env.BASE_URL,
-  bazaarUri: import.meta.env.VITE_BAZAAR_URI || "https://cloud.bzr.dev",
+  bazaarUri: BAZAAR_URI,
 });
-
-/** The owner's user id, set only in the local test copy (VITE_OWNER_ID), for owner-operated apps. */
-export const OWNER_ID: string | undefined = import.meta.env.VITE_OWNER_ID;
 
 /** Shows a login button until the user is logged in, then calls onReady (once per login). */
 export function requireLogin(onReady: () => void): void {

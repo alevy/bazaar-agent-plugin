@@ -1,7 +1,7 @@
 // Demo screen: replace this file when building the real app.
 import "./style.css";
 import { PermissionType } from "@bzr/bazaar";
-import { bzr, requireLogin } from "./bazaar";
+import { BAZAAR_URI, bzr, requireLogin } from "./bazaar";
 
 type Note = { id: string; text: string };
 const notes = bzr.collection<Note>("notes");
@@ -52,7 +52,7 @@ async function render(root: HTMLElement, shareNote = ""): Promise<void> {
         "Notes (read only)",
         1,
       );
-      await render(root, `Anyone who opens this link once can read all your notes: ${link.url}`);
+      await render(root, `Anyone who opens this link once can read all your notes: ${BAZAAR_URI}/l/${link.id}`);
     } catch {
       out.textContent = "Sorry, the link could not be created.";
       out.className = "error";

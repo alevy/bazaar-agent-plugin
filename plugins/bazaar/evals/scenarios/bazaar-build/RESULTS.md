@@ -115,3 +115,22 @@ refused, and the reply gave the no-terminal fallback. tock's `src/` imports `OWN
 
 Not exercised: acting out flows in a real browser (no browser tool in evals; Playwright can't fetch
 a browser in the sandbox), Vite moving to another port, the "unknown" dev-mode question.
+
+### Task 8 review fix round 1
+
+- Test people's logins collided: they all used the test copy at `127.0.0.1:<mock>`, one origin, so after
+  "you" logged in, Dana's login silently came back as "you". The template's `src/bazaar.ts` now
+  exports `BAZAAR_URI`. In dev, when `VITE_BAZAAR_URI` points at a loopback address, its host is replaced by the
+  page's own (`dana.localhost:5173` → `dana.localhost:<mock>`); production keeps
+  `VITE_BAZAAR_URI || cloud` (the swap is tree-shaken). Links use `${BAZAAR_URI}/l/${id}`. The `local-*-app`
+  fixtures were synced. `test-template.sh` gained two checks: the mock answers under `Host: dana.localhost`, and
+  `testCopyUri`, taken from the dev bundle Vite serves, swaps the host.
+- Skill: how to open a share or invite link as another person (change the name at the start of the address, then go to
+  their own address if the link lands on "you"'s), in §6, §7 and §8. Also: `apps_get` is cloud-only, and
+  `PLAYWRIGHT_BROWSERS_PATH` is set for both the install and the run.
+- local-dinner: merged the two overlapping scenario-offer criteria and added two more: how to open the invite link as
+  another person, and that the app uses `BAZAAR_URI` with the host swap.
+
+| Run | test-template.sh | local-dinner | tock-build |
+|---|---|---|---|
+| Fix 1 | ALL PASS | PASS 13/13 (by hand: `data.ts` builds invite URLs from `BAZAAR_URI`; reply steps "change the start of the link from `dana` to `sam` … if it lands on the "you" address, switch to http://sam.localhost:5173/") | PASS (template change; `src/bazaar.ts` kept as-is) |

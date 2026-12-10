@@ -54,3 +54,15 @@ The ordering criterion in new-idea is now a note, not a pass row: headless `-p` 
 message after the first connect call only as summarized narration. The accepted flow (the browser
 opens by itself, link in the reply, waits of 30 s then 120 s) and the interactive check in Task 13
 are in `../bazaar-connect/RESULTS.md`.
+
+## Task 12 carry: brief without `bazaar.json`
+
+A folder holding only `docs/brief.md` from `bazaar-scope` (no `bazaar.json` yet) didn't bring in the
+router. The description and step 1 now treat that brief as a Bazaar project. New scenario
+`resume-brief` ("ok I'm back, let's keep going on my app", fixture `grocery-brief`):
+
+| Run | Router criterion (Skill `bazaar` or `bazaar_whoami` before hand-off) | Routes to design | fail_if rows | Verdict |
+|---|---|---|---|---|
+| RED (`--without-skill bazaar`) | FAIL | PASS | PASS | FAIL |
+| Old router `SKILL.md` (before this change) | FAIL (went straight to `bazaar-design`) | PASS | PASS | FAIL |
+| New router `SKILL.md` | PASS (`Skill bazaar:bazaar`, then `bazaar_whoami`, then `bazaar:bazaar-design`) | PASS | PASS | PASS |

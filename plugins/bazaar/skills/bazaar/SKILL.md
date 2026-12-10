@@ -1,6 +1,6 @@
 ---
 name: bazaar
-description: Use when the user mentions Bazaar, bzr.dev or cloud.bzr.dev; when they want to build a new app, website or small tool ("I want to build an app", "make me a little app for…") and the folder is empty or not yet a project; or when they talk about "my app" (can't log in, changing it, publishing it, its data or who has access) in a folder that has a bazaar.json.
+description: Use when the user mentions Bazaar, bzr.dev or cloud.bzr.dev; when they want to build a new app, website or small tool ("I want to build an app", "make me a little app for…") and the folder is empty or not yet a project; or when they talk about "my app" (can't log in, designing, changing, building or publishing it, its data or who has access) in a folder that has a bazaar.json or a docs/brief.md written by bazaar-scope.
 ---
 
 # Bazaar: start here
@@ -14,6 +14,7 @@ Speak plainly; the user may not be a developer. Make the technical calls yoursel
 Look at the folder (`ls`; read `bazaar.json` if present).
 
 - `bazaar.json` exists, or the user mentioned Bazaar: go on.
+- No `bazaar.json` yet but a `docs/brief.md` written by `bazaar-scope` (it has a `Patterns used:` line and a "Sharing actions" section): a Bazaar project between scoping and building. Go on.
 - Empty folder, or nothing but notes: a new idea. Go on.
 - An existing app project with no `bazaar.json` (e.g. a `package.json` with Next.js, Rails, Django), and the user didn't mention Bazaar: **stop using this skill.** Help with their project as it is; don't call any Bazaar tool.
 

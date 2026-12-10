@@ -2,3 +2,4 @@ node_modules/
 spike/.token
 *.log
 .superpowers/
+spike/.db/

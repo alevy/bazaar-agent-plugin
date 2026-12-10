@@ -1,4 +1,4 @@
-// Renders `claude plugin eval` traces (stream-json, one message per line) as Markdown.
+// Renders `claude -p --output-format stream-json` traces (one message per line) as Markdown.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -9,8 +9,10 @@ function clip(s, n) {
   return s.length > n ? `${s.slice(0, n)}\n… [${s.length - n} more characters cut]` : s;
 }
 
-function fence(s) {
-  const ticks = s.includes("```") ? "````" : "```";
+/** Fenced block whose backtick run is longer than any run inside s, so content can't close it. */
+export function fence(s) {
+  const longest = Math.max(0, ...(s.match(/`+/g) ?? []).map((r) => r.length));
+  const ticks = "`".repeat(Math.max(3, longest + 1));
   return `${ticks}\n${s}\n${ticks}`;
 }
 

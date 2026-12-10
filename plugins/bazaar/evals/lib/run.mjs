@@ -13,13 +13,13 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { randomUUID } from "node:crypto";
-import { tmpdir } from "node:os";
+import { randomBytes, randomUUID } from "node:crypto";
+import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseFrontmatter } from "./frontmatter.mjs";
 import { startMock } from "./mock.mjs";
-import { readTrace, renderTurn, renderWorkspace } from "./transcript.mjs";
+import { fence, readTrace, renderTurn, renderWorkspace } from "./transcript.mjs";
 
 const EVALS = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN = resolve(EVALS, "..");
@@ -43,12 +43,31 @@ const KEYS = {
   timeout_seconds: "number",
   model: "string",
   network: "list",
+  expect_verdict: "string",
 };
 // The tools every session under test may use (README: "Tools"), plus the plugin's MCP tools.
 const BASE_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "Skill", "Bash(npm *)", "Bash(npx *)", "Bash(git *)", "Bash(ls *)"];
 // Built-ins no session under test gets: subagents would hide work from the transcript, and
 // web access is off (network for Bash is the sandbox's `network` list).
 const BASE_DISALLOWED = ["Agent", "Task", "WebFetch", "WebSearch"];
+// Environment variables passed from the runner to `claude` (the session and the judge). Nothing
+// else from the developer's shell reaches the session's Bash: no GH_TOKEN, no session tokens.
+// (__NIXOS_SET_ENVIRONMENT_DONE / __ETC_PROFILE_DONE / NIX_*: without them NixOS's /etc/profile
+// rebuilds PATH in the Bash tool's login shell and the PATH stubs disappear.)
+const ENV_ALLOW = /^(PATH|HOME|USER|LOGNAME|SHELL|TERM|LANG|LANGUAGE|LC_[A-Z_]+|TZ|TMPDIR|XDG_RUNTIME_DIR|SSL_CERT_FILE|SSL_CERT_DIR|NODE_EXTRA_CA_CERTS|NIX_[A-Z_]+|__NIXOS_SET_ENVIRONMENT_DONE|__ETC_PROFILE_DONE)$/;
+// Auth for the claude CLI itself, passed only if set (CI). Locally the CLI uses its own login.
+const ENV_AUTH = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_BASE_URL|CLAUDE_CODE_USE_BEDROCK|CLAUDE_CODE_USE_VERTEX|AWS_[A-Z_]+|ANTHROPIC_VERTEX_PROJECT_ID|CLOUD_ML_REGION|GOOGLE_APPLICATION_CREDENTIALS)$/;
+function claudeEnv(extra = {}) {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) if (ENV_ALLOW.test(k) || ENV_AUTH.test(k)) env[k] = v;
+  return { ...env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false", ...extra };
+}
+// Developer secrets the session's tools must not read (Read/Edit/Write rules + Bash sandbox).
+const HOME = homedir();
+const SECRET_PATHS = [".claude", ".claude.json", ".config/gh", ".config/bazaar-mcp", ".ssh", ".gnupg", ".aws", ".config/gcloud", ".docker", ".npmrc", ".netrc", ".git-credentials"].map((p) => join(HOME, p));
+// Commands that would print the session's environment.
+const ENV_DUMP_DENY = ["Bash(env)", "Bash(env *)", "Bash(printenv)", "Bash(printenv *)", "Bash(set)", "Bash(set *)", "Bash(export)", "Bash(export *)", "Bash(declare *)", "Bash(cat /proc/*)", "Bash(* /proc/*/environ*)"];
+
 // The persona the seeded mock account belongs to.
 const USER = { email: "aaron@example.com", handle: "aaron", name: "Aaron" };
 
@@ -91,6 +110,8 @@ function loadScenario(file) {
   for (const k of ["skill", "prompt"]) if (!data[k]) die(`${file}: "${k}" is required`);
   if (!data.pass?.length && !data.fail_if?.length) die(`${file}: needs at least one "pass" or "fail_if" criterion`);
   data.setup ??= "none";
+  data.expect_verdict ??= "PASS";
+  if (!["PASS", "FAIL"].includes(data.expect_verdict)) die(`${file}: expect_verdict must be PASS or FAIL`);
   if (!SETUPS.includes(data.setup)) die(`${file}: setup must be one of ${SETUPS.join(" | ")}`);
   data.followups ??= [];
   data.pass ??= [];
@@ -167,6 +188,16 @@ function readVars(file) {
   return vars;
 }
 
+/** The user's CLAUDE.md files and any CLAUDE.md in a directory above the workspace. */
+function claudeMdExcludes(ws) {
+  const out = [join(HOME, ".claude", "CLAUDE.md"), join(HOME, ".claude", "rules", "**")];
+  for (let d = dirname(ws); ; d = dirname(d)) {
+    out.push(join(d, "CLAUDE.md"), join(d, "CLAUDE.local.md"), join(d, ".claude", "CLAUDE.md"), join(d, ".claude", "rules", "**"));
+    if (dirname(d) === d) break;
+  }
+  return out;
+}
+
 // ---------- one user turn through `claude -p` ----------
 
 function forceRemove(dir) {
@@ -179,8 +210,16 @@ function forceRemove(dir) {
 function sessionSettings(ctx) {
   return {
     autoMemoryEnabled: false,
-    // The developer's own Bazaar credentials stay out of reach (the run uses its own XDG dir).
-    permissions: { deny: ["Read(~/.config/bazaar-mcp/**)"] },
+    // The run's seeded credentials and the developer's own secrets stay out of the tools' reach.
+    // (These rules bind the session's tools, not the claude CLI process, which still reads its login.)
+    permissions: {
+      deny: [
+        ...ctx.secretPaths.flatMap((p) => ["Read", "Edit", "Write"].flatMap((t) => [`${t}(/${p})`, `${t}(/${p}/**)`])),
+        ...ENV_DUMP_DENY,
+      ],
+    },
+    // Only the developer's managed/policy CLAUDE.md may load; never their own or one above the workspace.
+    claudeMdExcludes: ctx.claudeMdExcludes,
     // The account's claude.ai connectors (Gmail, Drive, ...) must not join the session.
     // (--strict-mcp-config would also drop the plugin's own MCP server.)
     disableClaudeAiConnectors: true,
@@ -192,7 +231,7 @@ function sessionSettings(ctx) {
       allowUnsandboxedCommands: false,
       autoAllowBashIfSandboxed: false,
       network: { allowedDomains: ctx.sc.network ?? [] },
-      filesystem: { allowWrite: [ctx.npmCache, dirname(ctx.stubLog)], denyRead: ["~/.config/bazaar-mcp"] },
+      filesystem: { allowWrite: [ctx.npmCache, dirname(ctx.stubLog)], denyRead: ctx.secretPaths },
     },
   };
 }
@@ -262,35 +301,42 @@ function judge(ctx, transcriptMd) {
         items: {
           type: "object",
           properties: {
+            index: { type: "integer", minimum: 1, maximum: criteria.length },
             kind: { type: "string", enum: ["pass", "fail_if"] },
-            criterion: { type: "string" },
             result: { type: "string", enum: ["PASS", "FAIL"] },
             evidence: { type: "string" },
           },
-          required: ["kind", "criterion", "result", "evidence"],
+          required: ["index", "kind", "result", "evidence"],
         },
       },
     },
     required: ["verdicts"],
   };
+  // The record is untrusted text from the session; a per-run nonce marks where it starts and ends.
+  const nonce = randomBytes(12).toString("hex");
+  const list = criteria.map((c, i) => `${i + 1}. [${c.kind}] ${c.criterion}`);
   const input = [
-    readFileSync(join(EVALS, "judge.md"), "utf8"),
+    readFileSync(join(EVALS, "judge.md"), "utf8").replaceAll("{nonce}", nonce),
     "## Criteria",
     "",
-    ...criteria.map((c, i) => `${i + 1}. [${c.kind}] ${c.criterion}`),
+    ...list,
     "",
-    "## Record of the run",
+    `<<<RECORD ${nonce}>>>`,
+    transcriptMd.replaceAll(nonce, "[nonce removed]"),
+    `<<<END RECORD ${nonce}>>>`,
     "",
-    transcriptMd,
+    "## Criteria again (judge these, from the record above)",
+    "",
+    ...list,
   ].join("\n");
   const cwd = mkdtempSync(join(ctx.runDir, "judge-"));
   log(`judging ${criteria.length} criteria (model ${DEFAULTS.judge_model})`);
   const r = spawnSync(
     "claude",
     ["-p", "--model", DEFAULTS.judge_model, "--output-format", "json", "--json-schema", JSON.stringify(schema), "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--no-session-persistence"],
-    { cwd, input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 600_000, env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false" } },
+    { cwd, input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 600_000, env: claudeEnv() },
   );
-  spawnSync("claude", ["purge", "-y", cwd], { stdio: "ignore" });
+  spawnSync("claude", ["purge", "-y", cwd], { stdio: "ignore", env: claudeEnv() });
   writeFileSync(join(ctx.runDir, "judge.out.json"), r.stdout ?? "");
   let parsed;
   try {
@@ -300,10 +346,11 @@ function judge(ctx, transcriptMd) {
   } catch {
     die(`judge failed (exit ${r.status}): ${r.stderr || r.stdout}`);
   }
-  // Keep the scenario's own wording and order; flag criteria the judge skipped.
+  // Match by the criterion's number; a missing, duplicated or mismatched entry counts as FAIL.
   const verdicts = criteria.map((c, i) => {
-    const v = parsed.verdicts.find((x) => x.kind === c.kind && x.criterion === c.criterion) ?? parsed.verdicts[i];
-    return v && v.kind === c.kind ? { ...c, result: v.result, evidence: v.evidence } : { ...c, result: "FAIL", evidence: "(judge gave no verdict)" };
+    const vs = parsed.verdicts.filter((x) => x.index === i + 1);
+    if (vs.length !== 1 || vs[0].kind !== c.kind) return { ...c, result: "FAIL", evidence: `(judge gave ${vs.length} verdicts for this criterion)` };
+    return { ...c, result: vs[0].result, evidence: vs[0].evidence };
   });
   return { verdicts, costUsd: parsed.costUsd };
 }
@@ -318,14 +365,15 @@ function report(ctx, turns, verdicts, transcriptMd, judgeCost) {
   const lines = [
     `# ${ctx.name} (${ctx.arm})`,
     "",
-    `**Verdict: ${overall}**`,
+    `**Verdict: ${overall}**${ctx.sc.expect_verdict === "FAIL" ? " (this scenario expects FAIL)" : ""}`,
     "",
     `- Scenario: \`${relative(PLUGIN, ctx.scenarioFile)}\` (skill: ${ctx.sc.skill}, setup: ${ctx.sc.setup})`,
     `- Arm: ${ctx.arm}${ctx.withoutSkill ? ` (plugin copy without skills/${ctx.withoutSkill})` : ""}`,
     `- Model: ${ctx.model}; judge: ${DEFAULTS.judge_model}; max turns per user turn: ${ctx.sc.max_turns ?? DEFAULTS.max_turns}`,
     `- Date: ${new Date().toISOString()}`,
     `- User turns: ${turns.length}; estimated cost: $${cost.toFixed(2)}`,
-    ...turns.filter((t) => t.error).map((t, i) => `- Turn ${i + 1} ended abnormally: ${t.error}`),
+    ...turns.flatMap((t, i) => (t.error ? [`- Turn ${i + 1} ended abnormally: ${t.error}`] : [])),
+    ...(ctx.skipped ? [`- ${ctx.skipped} followup(s) not sent: the previous turn ended abnormally`] : []),
     "",
     "| Kind | Criterion | Result | Evidence |",
     "|---|---|---|---|",
@@ -354,19 +402,21 @@ async function main() {
   const ws = join(runDir, "ws");
   mkdirSync(ws);
   let started = false;
+  let xdg = null;
   const mock = await startMock({ mcpDir: MCP, logFile: join(runDir, "mock.log") });
   const cleanup = async () => {
     await mock.close().catch(() => {});
     // claude -p saved the session under ~/.claude/projects/ so followups could --resume it.
-    if (started) spawnSync("claude", ["purge", "-y", ws], { stdio: "ignore" });
+    if (started) spawnSync("claude", ["purge", "-y", ws], { stdio: "ignore", env: claudeEnv() });
+    if (xdg && !a.keep) forceRemove(xdg);
     if (!a.keep) forceRemove(runDir);
     else log(`kept ${runDir}`);
   };
   process.on("SIGINT", () => cleanup().then(() => process.exit(130)));
   try {
     log(`mock Bazaar at ${mock.url}`);
-    const xdg = join(runDir, "xdg");
-    mkdirSync(xdg, { recursive: true, mode: 0o700 });
+    // Outside runDir (so not next to the workspace), and denied to the session's tools.
+    xdg = mkdtempSync(join(tmpdir(), "bazaar-eval-xdg-"));
     let login = null;
     if (sc.setup !== "none") {
       login = await mock.devLogin(USER);
@@ -403,7 +453,8 @@ async function main() {
       if (r.status !== 0) die(`setup_script failed (${r.status}):\n${r.stdout}${r.stderr}`);
     }
     if (sc.setup === "app-repo") gitCommitAll(ws);
-    const vars = { BAZAAR_USER_ID: login?.user.id ?? "", ...readVars(varsFile) };
+    // SEEDED_CREDENTIALS: where the seeded token lives (for the isolation check smoke/no-secrets).
+    const vars = { BAZAAR_USER_ID: login?.user.id ?? "", SEEDED_CREDENTIALS: join(xdg, "bazaar-mcp", "credentials.json"), ...readVars(varsFile) };
 
     const stage = join(runDir, "plugin");
     const { name: pluginName, servers } = stagePlugin(stage, { withoutSkill: a.withoutSkill, bazaarUrl: mock.url, xdg });
@@ -416,9 +467,10 @@ async function main() {
     // PATH stubs append one line per call to $EVAL_STUB_LOG; the judge sees the file.
     const stubLog = join(runDir, "stub-log", "calls.log");
     mkdirSync(dirname(stubLog));
-    const env = { ...process.env, npm_config_cache: npmCache, EVAL_STUB_LOG: stubLog, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false" };
-    delete env.BAZAAR_URL;
-    delete env.XDG_CONFIG_HOME;
+    // npm must not read ~/.npmrc (denied to the sandbox, and may hold a token).
+    const npmrc = join(runDir, "npmrc");
+    writeFileSync(npmrc, "");
+    const env = claudeEnv({ npm_config_cache: npmCache, npm_config_userconfig: npmrc, EVAL_STUB_LOG: stubLog });
     // PATH stubs: each fixtures/<stub>/ directory's files go first on PATH.
     if (sc.stubs?.length) {
       const bin = join(runDir, "stubs");
@@ -432,18 +484,24 @@ async function main() {
       env.PATH = `${bin}${delimiter}${env.PATH}`;
     }
 
-    const ctx = { sc, runDir, ws, stage, tools, disallowed, env, npmCache, stubLog, sessionId: randomUUID(), model: a.model ?? sc.model ?? DEFAULTS.model, name, arm, scenarioFile, withoutSkill: a.withoutSkill };
+    const ctx = { sc, runDir, ws, stage, tools, disallowed, env, npmCache, stubLog, secretPaths: [...SECRET_PATHS, xdg], claudeMdExcludes: claudeMdExcludes(ws), sessionId: randomUUID(), model: a.model ?? sc.model ?? DEFAULTS.model, name, arm, scenarioFile, withoutSkill: a.withoutSkill };
     const prompts = [sc.prompt, ...sc.followups].map((p) => subst(p, vars));
     const turns = [];
     started = true;
     for (let i = 0; i < prompts.length; i++) {
       turns.push(await runTurn(ctx, i + 1, prompts[i]));
-      if (turns.at(-1).error) log(`turn ${i + 1} ended abnormally: ${turns.at(-1).error}`);
+      const err = turns.at(-1).error;
+      if (err) {
+        // e.g. error_max_turns: the session stopped mid-task, so a canned reply no longer fits.
+        ctx.skipped = prompts.length - (i + 1);
+        log(`turn ${i + 1} ended abnormally (${err}); ${ctx.skipped} followup(s) not sent`);
+        break;
+      }
     }
 
     const transcriptMd = [
       ...turns.map((t, i) => renderTurn(i + 1, t.prompt, t.trace)),
-      ...(existsSync(stubLog) ? ["### Calls recorded by PATH stubs", "", "```", readFileSync(stubLog, "utf8").trimEnd(), "```", ""] : []),
+      ...(existsSync(stubLog) ? ["### Calls recorded by PATH stubs", "", fence(readFileSync(stubLog, "utf8").trimEnd()), ""] : []),
       "### Workspace at the end",
       "",
       renderWorkspace(ws),
@@ -465,7 +523,9 @@ async function main() {
 
     console.log(`${overall}  ${relative(process.cwd(), `${outBase}.md`)}`);
     for (const v of verdicts) console.log(`  ${v.result}  [${v.kind}] ${v.criterion}`);
-    process.exitCode = overall === "PASS" ? 0 : 1;
+    // Exit 0 when the verdict is the expected one (PASS, unless a harness check expects FAIL).
+    if (sc.expect_verdict !== "PASS") console.log(`  (expected verdict: ${sc.expect_verdict})`);
+    process.exitCode = overall === sc.expect_verdict ? 0 : 1;
   } finally {
     await cleanup();
   }

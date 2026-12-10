@@ -99,7 +99,8 @@ describe("tools", () => {
     expect(first.isError).toBe(false);
     expect(first.text).toContain(pg.url);
     expect(first.text).toMatch(/never in this chat/);
-    expect(first.text).toMatch(/Show the user this link, then call bazaar_connect with waitSeconds: 120/);
+    expect(first.text).toMatch(/first send them a message with this link/);
+    expect(first.text).toMatch(/Only after that, call bazaar_connect with waitSeconds: 30/);
     expect(first.text).not.toMatch(/Tell me when you're done/);
     const again = await call("bazaar_connect");
     expect(again.text).toMatch(/still waiting/i);
@@ -137,14 +138,15 @@ describe("tools", () => {
     expect(r.text).toContain(pg.url);
     expect(r.text).toMatch(/page is still open/);
     expect(r.text).toMatch(/I'll keep waiting/);
-    expect(r.text).toMatch(/waitSeconds: 120 again/);
+    expect(r.text).toMatch(/If you haven't yet sent the user a message with this link, do that now/);
+    expect(r.text).toMatch(/waitSeconds: 120 to keep waiting/);
   });
 
   it("bazaar_connect's description makes the waitSeconds flow primary", async () => {
     const { client } = await setup();
     const d = (await client.listTools()).tools.find((t) => t.name === "bazaar_connect")!.description!;
     expect(d).toMatch(/First call it without waitSeconds/);
-    expect(d).toMatch(/Then call it with waitSeconds: 120/);
+    expect(d).toMatch(/Then call it with waitSeconds \(a short first wait such as 30, then 120\)/);
     expect(d).not.toMatch(/When the user says they are done, call bazaar_connect again/);
   });
 

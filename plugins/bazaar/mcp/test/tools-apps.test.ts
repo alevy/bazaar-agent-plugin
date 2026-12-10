@@ -37,8 +37,16 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-async function setup() {
-  const server = buildServer(new PastedTokenProvider({ captureToken: async () => token }));
+/** A token page the test controls: `deliver` plays the user pasting into it. */
+function page() {
+  let deliver!: (t: string) => void;
+  const tokenP = new Promise<string>((r) => (deliver = r));
+  return { url: "http://127.0.0.1:1/abc", deliver, startCapture: async () => ({ url: "http://127.0.0.1:1/abc", token: tokenP, cancel() {} }) };
+}
+
+async function setup(startCapture = page().startCapture) {
+  const provider = new PastedTokenProvider({ startCapture });
+  const server = buildServer(provider);
   const client = new Client({ name: "test", version: "0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), client.connect(b)]);
@@ -46,7 +54,7 @@ async function setup() {
     const r = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
     return { isError: !!r.isError, text: r.content[0]!.text };
   };
-  return { client, call };
+  return { client, call, provider };
 }
 
 describe("tools", () => {
@@ -83,11 +91,49 @@ describe("tools", () => {
     expect(r.text).toContain("bazaar_connect");
   });
 
+  it("connect is two-phase: returns the page URL at once, then reports Connected", async () => {
+    const pg = page();
+    const { call, provider } = await setup(pg.startCapture);
+    const first = await call("bazaar_connect");
+    expect(first.isError).toBe(false);
+    expect(first.text).toContain(pg.url);
+    expect(first.text).toMatch(/never in this chat/);
+    expect(first.text).toMatch(/Tell me when you're done/);
+    const again = await call("bazaar_connect");
+    expect(again.text).toMatch(/still waiting/i);
+    expect(again.text).toContain(pg.url);
+    const who = await call("bazaar_whoami");
+    expect(who.isError).toBe(false);
+    expect(who.text).toMatch(/still waiting for the token page/);
+    expect(who.text).toContain(pg.url);
+
+    pg.deliver(token);
+    await provider.settled();
+    const done = await call("bazaar_connect");
+    expect(done.isError).toBe(false);
+    expect(done.text).toMatch(/^Connected as /);
+    expect(done.text).not.toContain(token);
+    expect((await call("bazaar_whoami")).text).toContain("Id:");
+  });
+
+  it("connect reports a failed page in one sentence and opens a new one", async () => {
+    let n = 0;
+    const { call, provider } = await setup(async () => ({
+      url: `http://127.0.0.1:1/p${n}`,
+      token: n++ === 0 ? Promise.reject(new BazaarToolError("connect_timeout")) : new Promise<string>(() => {}),
+      cancel() {},
+    }));
+    await call("bazaar_connect");
+    await provider.settled();
+    const r = await call("bazaar_connect");
+    expect(r.isError).toBe(false);
+    expect(r.text).toMatch(/^The last token page timed out before a token was pasted\. I opened a new page/);
+    expect(r.text).toContain("http://127.0.0.1:1/p1");
+  });
+
   it("connects, whoami, create, list, update, delete", async () => {
-    const { call } = await setup();
-    const c = await call("bazaar_connect");
-    expect(c.text).toMatch(/^Connected as /);
-    expect(c.text).not.toContain(token);
+    const { call, provider } = await setup();
+    await provider.connectWithToken(token);
     expect((await call("bazaar_whoami")).text).toContain("Id:");
 
     const created = await call("apps_create", { name: "T7", url: "http://localhost:5100/" });
@@ -116,8 +162,8 @@ describe("app ownership", () => {
   it("apps_get, apps_update and apps_delete refuse an app the user doesn't manage", async () => {
     const stranger = await mock.devLogin("stranger@example.com");
     const other = await new DashboardClient(mock.url, stranger).createApp({ name: "NotYours", url: "http://localhost:5999/", redirectUris: [] });
-    const { call } = await setup();
-    await call("bazaar_connect");
+    const { call, provider } = await setup();
+    await provider.connectWithToken(token);
     for (const [name, args] of [
       ["apps_get", { appId: other.id }],
       ["apps_update", { appId: other.id, name: "Mine now" }],
@@ -133,8 +179,8 @@ describe("app ownership", () => {
   });
 
   it("apps_update with no fields changes nothing", async () => {
-    const { call } = await setup();
-    await call("bazaar_connect");
+    const { call, provider } = await setup();
+    await provider.connectWithToken(token);
     await call("apps_create", { name: "Noop", url: "http://localhost:5101/" });
     const id = JSON.parse((await call("apps_list")).text).find((a: any) => a.name === "Noop").id as string;
     const spy = vi.spyOn(DashboardClient.prototype, "updateApp");

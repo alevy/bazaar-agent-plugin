@@ -24,7 +24,9 @@ The plugin needs [Node.js](https://nodejs.org) 20 or newer installed on your com
 
 ## Connecting your Bazaar account
 
-The first time you want Claude to work with Bazaar, ask it to connect (or have it run `bazaar_connect`). A page opens in your web browser on your own computer. Follow the instructions on that page and paste your Bazaar token into it. Never paste your token into the chat. Claude does not see it, and it is saved only in a private file on your computer (`~/.config/bazaar-mcp/credentials.json`). If the connection later expires, ask Claude to connect again.
+The first time you want Claude to work with Bazaar, ask it to connect (or have it run `bazaar_connect`). Claude opens a page in your web browser on your own computer and also gives you the page's address in the chat, in case the browser didn't open (for example over SSH: open the address on the machine running Claude, or forward the port). The address is not a secret; it only shows a form, and it stops working after 5 minutes or once you've used it.
+
+Follow the instructions on that page and paste your Bazaar token into it, then tell Claude you're done; Claude checks the connection and confirms who you're connected as. Never paste your token into the chat. Claude does not see it, and it is saved only in a private file on your computer (`~/.config/bazaar-mcp/credentials.json`). If the page times out, or Bazaar doesn't accept the token, Claude says so and opens a fresh page. If the connection later expires, ask Claude to connect again.
 
 ## Limitation: cloud sessions
 

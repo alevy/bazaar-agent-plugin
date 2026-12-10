@@ -8,6 +8,7 @@ export type ErrorKind =
   | "rate_limited"
   | "network"
   | "local"
+  | "connect_timeout"
   | "unknown";
 
 export class BazaarToolError extends Error {
@@ -50,6 +51,7 @@ const MESSAGES: Record<ErrorKind, string> = {
   rate_limited: "Bazaar is rate limiting requests. Wait a moment and try again.",
   network: "Could not reach Bazaar. Check your network and BAZAAR_URL.",
   local: "Something went wrong on this computer.",
+  connect_timeout: "The token page timed out — ask me to connect again.",
   unknown: "Something went wrong talking to Bazaar.",
 };
 

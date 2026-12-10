@@ -63,6 +63,10 @@ const DONE_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><t
 <body style="font:16px system-ui,sans-serif;max-width:36rem;margin:3rem auto"><h1>Connected</h1>
 <p>Connected &mdash; you can close this tab and return to Claude.</p></body></html>`;
 
+const EXPIRED_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Link expired</title></head>
+<body style="font:16px system-ui,sans-serif;max-width:36rem;margin:3rem auto"><h1>This link expired</h1>
+<p>This connect link is no longer active. Ask Claude to connect to Bazaar again.</p></body></html>`;
+
 function send(res: ServerResponse, status: number, html: string, onDone?: () => void): void {
   res.writeHead(status, {
     "Content-Type": "text/html; charset=utf-8",
@@ -102,68 +106,105 @@ function readBody(req: IncomingMessage, res: ServerResponse): Promise<string | n
     req.on("end", () => {
       if (!over) resolve(Buffer.concat(chunks).toString("utf8"));
     });
+    // resolve() is idempotent, so these only matter when the body never finished arriving.
     req.on("error", () => resolve(null));
+    req.on("aborted", () => resolve(null));
+    req.on("close", () => resolve(null));
   });
 }
 
+/** Trim, then strip one pair of matching surrounding quotes (a copied JS string keeps them). */
+export function cleanToken(raw: string): string {
+  const t = raw.trim();
+  if (t.length >= 2 && (t[0] === '"' || t[0] === "'") && t[t.length - 1] === t[0]) return t.slice(1, -1).trim();
+  return t;
+}
+
+export interface TokenCapture {
+  /** The local page's URL. Not a credential: it only shows a form. */
+  url: string;
+  /** Resolves with the pasted token; rejects with kind connect_timeout when nobody pastes in time. */
+  token: Promise<string>;
+  /** Stop serving the page now (the token promise rejects). */
+  cancel(): void;
+}
+
 /**
- * Serve a one-time local page on 127.0.0.1 where the user pastes their Bazaar
- * dashboard token. Resolves with the trimmed token on the first valid post.
- * The token and request body are never logged.
+ * Serve a one-time local page on 127.0.0.1 where the user pastes their Bazaar dashboard token.
+ * Resolves as soon as the page is listening, so the caller can show the URL right away; the token
+ * arrives later through `token`. The token and request body are never logged.
  */
-export function captureTokenViaLocalPage(opts: CaptureOptions = {}): Promise<string> {
+export function startTokenCapture(opts: CaptureOptions = {}): Promise<TokenCapture> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const open = opts.open ?? defaultOpen;
   const baseUrl = opts.baseUrl ?? config().baseUrl;
   const path = "/" + randomBytes(16).toString("hex");
 
-  return new Promise<string>((resolve, reject) => {
-    let finished = false;
-    let timer: NodeJS.Timeout | undefined;
+  let resolveToken!: (t: string) => void;
+  let rejectToken!: (e: BazaarToolError) => void;
+  const token = new Promise<string>((res, rej) => {
+    resolveToken = res;
+    rejectToken = rej;
+  });
+  // The caller may only look at the URL for a while; never let this surface as an unhandled rejection.
+  token.catch(() => {});
 
-    const server = createServer(async (req, res) => {
-      const pathname = (req.url ?? "").split("?")[0];
-      if (finished || pathname !== path) return notFound(res);
-      if (req.method === "GET") return send(res, 200, formPage(baseUrl));
-      if (req.method !== "POST") return notFound(res);
+  let finished = false;
+  let timer: NodeJS.Timeout | undefined;
 
-      const body = await readBody(req, res);
-      if (body === null) return;
-      const token = (new URLSearchParams(body).get("token") ?? "").trim();
-      if (!token) return send(res, 400, formPage(baseUrl, "Please paste your token before submitting."));
+  const server = createServer(async (req, res) => {
+    const pathname = (req.url ?? "").split("?")[0];
+    if (finished || pathname !== path) return notFound(res);
+    if (req.method === "GET") return send(res, 200, formPage(baseUrl));
+    if (req.method !== "POST") return notFound(res);
 
-      finished = true;
-      send(res, 200, DONE_PAGE, () => shutdown());
-      resolve(token);
-    });
+    const body = await readBody(req, res);
+    if (body === null) return;
+    // The page may have timed out, or another post may have won, while this body was arriving.
+    if (finished) return send(res, 404, EXPIRED_PAGE);
+    const t = cleanToken(new URLSearchParams(body).get("token") ?? "");
+    if (!t) return send(res, 400, formPage(baseUrl, "Please paste your token before submitting."));
 
-    function shutdown(): void {
-      if (timer) clearTimeout(timer);
-      server.close();
-      server.closeAllConnections();
-    }
+    finish();
+    send(res, 200, DONE_PAGE, () => shutdown());
+    resolveToken(t);
+  });
 
-    server.on("error", (e) => {
-      finished = true;
-      shutdown();
-      reject(new BazaarToolError("unknown", `Could not start connect page (${(e as NodeJS.ErrnoException).code ?? "error"})`));
+  function finish(): void {
+    finished = true;
+    if (timer) clearTimeout(timer);
+  }
+
+  function shutdown(): void {
+    server.close();
+    server.closeAllConnections();
+  }
+
+  function fail(e: BazaarToolError): void {
+    if (finished) return;
+    finish();
+    shutdown();
+    rejectToken(e);
+  }
+
+  return new Promise<TokenCapture>((resolve, reject) => {
+    server.once("error", (e) => {
+      fail(new BazaarToolError("unknown", `Could not start connect page (${(e as NodeJS.ErrnoException).code ?? "error"})`));
+      reject(new BazaarToolError("local", `Couldn't start the local connect page (${(e as NodeJS.ErrnoException).code ?? "error"}).`));
     });
 
     server.listen(0, "127.0.0.1", () => {
       const { port } = server.address() as AddressInfo;
       const url = `http://127.0.0.1:${port}${path}`;
-      timer = setTimeout(() => {
-        if (finished) return;
-        finished = true;
-        shutdown();
-        reject(new BazaarToolError("bad_request", "Connect page timed out waiting for the token. Run bazaar_connect again."));
-      }, timeoutMs);
+      timer = setTimeout(() => fail(new BazaarToolError("connect_timeout")), timeoutMs);
+      timer.unref();
       process.stderr.write(`Bazaar connect page: ${url}\n`);
       try {
         open(url);
       } catch {
-        // The URL is on stderr.
+        // The URL is returned to the caller and on stderr.
       }
+      resolve({ url, token, cancel: () => fail(new BazaarToolError("connect_timeout")) });
     });
   });
 }

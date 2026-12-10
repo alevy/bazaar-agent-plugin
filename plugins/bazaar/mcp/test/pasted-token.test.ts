@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { PastedTokenProvider } from "../src/auth/pasted-token.js";
 import { DashboardClient } from "../src/bazaar-client/dashboard.js";
 import { loadCredentials } from "../src/credentials.js";
+import { BazaarToolError } from "../src/errors.js";
 import { startMockBazaar, type MockBazaar } from "./mock-bazaar.js";
 
 let mock: MockBazaar;
@@ -30,7 +31,21 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const provider = (token = good) => new PastedTokenProvider({ captureToken: async () => token });
+const provider = (token = good) => new PastedTokenProvider({ startCapture: async () => ({ url: "http://127.0.0.1:1/x", token: Promise.resolve(token), cancel() {} }) });
+
+/** A fake token page whose token the test delivers (or fails) by hand. */
+function fakePages() {
+  const pages: { url: string; deliver: (t: string) => void; fail: (e: unknown) => void; cancelled: boolean }[] = [];
+  const startCapture = vi.fn(async () => {
+    let deliver!: (t: string) => void;
+    let fail!: (e: unknown) => void;
+    const token = new Promise<string>((res, rej) => ((deliver = res), (fail = rej)));
+    const page = { url: `http://127.0.0.1:1/page${pages.length}`, deliver, fail, cancelled: false };
+    pages.push(page);
+    return { url: page.url, token, cancel: () => ((page.cancelled = true), fail(new BazaarToolError("connect_timeout"))) };
+  });
+  return { pages, startCapture };
+}
 
 function corrupt(jwt: string): string {
   const parts = jwt.split(".");
@@ -45,8 +60,8 @@ async function newApp(redirectUris: string[]) {
 }
 
 describe("PastedTokenProvider", () => {
-  it("connect saves credentials and returns the user", async () => {
-    const me = await provider().connect();
+  it("connectWithToken saves credentials and returns the user", async () => {
+    const me = await provider().connectWithToken(good);
     expect(me.name).toBeTruthy();
     const c = await loadCredentials();
     expect(c?.dashboardToken).toBe(good);
@@ -54,8 +69,8 @@ describe("PastedTokenProvider", () => {
     expect(c?.appTokens).toEqual({});
   });
 
-  it("connect with an invalid token throws expired and saves nothing", async () => {
-    await expect(provider(corrupt(good)).connect()).rejects.toMatchObject({ kind: "expired" });
+  it("connectWithToken with an invalid token throws expired and saves nothing", async () => {
+    await expect(provider().connectWithToken(corrupt(good))).rejects.toMatchObject({ kind: "expired" });
     expect(await loadCredentials()).toBeNull();
   });
 
@@ -69,7 +84,7 @@ describe("PastedTokenProvider", () => {
 
   it("appSession caches: second call makes no authorize request", async () => {
     const p = provider();
-    await p.connect();
+    await p.connectWithToken(good);
     const app = await newApp(["http://localhost:5173/cb"]);
     const spy = vi.spyOn(DashboardClient.prototype, "authorizeApp");
     const a = await p.appSession(app.id);
@@ -82,7 +97,7 @@ describe("PastedTokenProvider", () => {
 
   it("appSession on an app with no redirect URIs throws bad_request naming apps_update", async () => {
     const p = provider();
-    await p.connect();
+    await p.connectWithToken(good);
     const app = await newApp([]);
     const err = await p.appSession(app.id).catch((e) => e);
     expect(err).toMatchObject({ kind: "bad_request" });
@@ -91,7 +106,7 @@ describe("PastedTokenProvider", () => {
 
   it("invalidateAppSession makes the next appSession re-authorize", async () => {
     const p = provider();
-    await p.connect();
+    await p.connectWithToken(good);
     const app = await newApp(["http://localhost:5173/cb"]);
     const spy = vi.spyOn(DashboardClient.prototype, "authorizeApp");
     await p.appSession(app.id);
@@ -103,7 +118,7 @@ describe("PastedTokenProvider", () => {
 
   it("re-authorizes when the cached token is past its expiry", async () => {
     const p = provider();
-    await p.connect();
+    await p.connectWithToken(good);
     const app = await newApp(["http://localhost:5173/cb"]);
     await p.appSession(app.id);
     const c = (await loadCredentials())!;
@@ -117,8 +132,86 @@ describe("PastedTokenProvider", () => {
 
   it("disconnect clears credentials", async () => {
     const p = provider();
-    await p.connect();
+    await p.connectWithToken(good);
     await p.disconnect();
     expect(await loadCredentials()).toBeNull();
+  });
+});
+
+describe("PastedTokenProvider two-phase connect", () => {
+  it("returns the page URL at once, keeps waiting, then reports Connected once", async () => {
+    const { pages, startCapture } = fakePages();
+    const p = new PastedTokenProvider({ startCapture });
+    expect(p.pendingConnectUrl()).toBeUndefined();
+    expect(await p.startConnect()).toEqual({ status: "pending", url: pages[0]!.url, started: true });
+    expect(p.pendingConnectUrl()).toBe(pages[0]!.url);
+    expect(await p.startConnect()).toEqual({ status: "pending", url: pages[0]!.url, started: false });
+    expect(startCapture).toHaveBeenCalledTimes(1);
+    expect(await loadCredentials()).toBeNull();
+
+    pages[0]!.deliver(good);
+    await p.settled();
+    expect(p.pendingConnectUrl()).toBeUndefined();
+    expect((await loadCredentials())?.dashboardToken).toBe(good);
+    const done = await p.startConnect();
+    expect(done.status).toBe("connected");
+    expect(done.status === "connected" && done.me.name).toBeTruthy();
+    // The result is reported once; the next call opens a new page (e.g. to reconnect later).
+    expect(await p.startConnect()).toMatchObject({ status: "pending", started: true, url: pages[1]!.url });
+  });
+
+  it("concurrent first calls share one page", async () => {
+    const { pages, startCapture } = fakePages();
+    const p = new PastedTokenProvider({ startCapture });
+    const [a, b] = await Promise.all([p.startConnect(), p.startConnect()]);
+    expect(startCapture).toHaveBeenCalledTimes(1);
+    expect(a).toMatchObject({ url: pages[0]!.url });
+    expect(b).toMatchObject({ url: pages[0]!.url, started: false });
+  });
+
+  it("a rejected token is reported in one sentence and a new page is opened; nothing is saved", async () => {
+    const { pages, startCapture } = fakePages();
+    const p = new PastedTokenProvider({ startCapture });
+    await p.startConnect();
+    pages[0]!.deliver(corrupt(good));
+    await p.settled();
+    expect(await loadCredentials()).toBeNull();
+    const r = await p.startConnect();
+    expect(r).toMatchObject({ status: "failed", url: pages[1]!.url });
+    expect(r.status === "failed" && r.message).toMatch(/didn't accept the pasted token/);
+    expect(JSON.stringify(r)).not.toContain(corrupt(good));
+    expect(startCapture).toHaveBeenCalledTimes(2);
+    expect(p.pendingConnectUrl()).toBe(pages[1]!.url);
+  });
+
+  it("a timed-out page is reported and replaced", async () => {
+    const { pages, startCapture } = fakePages();
+    const p = new PastedTokenProvider({ startCapture });
+    await p.startConnect();
+    pages[0]!.fail(new BazaarToolError("connect_timeout"));
+    await p.settled();
+    const r = await p.startConnect();
+    expect(r).toMatchObject({ status: "failed", url: pages[1]!.url });
+    expect(r.status === "failed" && r.message).toMatch(/timed out/);
+  });
+
+  it("if the page can't start, startConnect throws and the next call starts fresh", async () => {
+    let n = 0;
+    const p = new PastedTokenProvider({
+      startCapture: async () => {
+        if (n++ === 0) throw new BazaarToolError("local", "Couldn't start the local connect page (EADDRINUSE).");
+        return { url: "http://127.0.0.1:1/ok", token: new Promise<string>(() => {}), cancel() {} };
+      },
+    });
+    await expect(p.startConnect()).rejects.toMatchObject({ kind: "local" });
+    expect(await p.startConnect()).toEqual({ status: "pending", url: "http://127.0.0.1:1/ok", started: true });
+  });
+
+  it("disconnect cancels a waiting page", async () => {
+    const { pages, startCapture } = fakePages();
+    const p = new PastedTokenProvider({ startCapture });
+    await p.startConnect();
+    await p.disconnect();
+    expect(pages[0]!.cancelled).toBe(true);
   });
 });

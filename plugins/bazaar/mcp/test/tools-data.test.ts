@@ -28,7 +28,8 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "bazaar-data-"));
   process.env.XDG_CONFIG_HOME = dir;
   process.env.BAZAAR_URL = mock.url;
-  const server = buildServer(new PastedTokenProvider({ captureToken: async () => token }));
+  const provider = new PastedTokenProvider({ startCapture: async () => ({ url: "http://127.0.0.1:1/x", token: Promise.resolve(token), cancel() {} }) });
+  const server = buildServer(provider);
   const client = new Client({ name: "test", version: "0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), client.connect(b)]);
@@ -36,7 +37,7 @@ beforeEach(async () => {
     const r = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
     return { isError: !!r.isError, text: r.content[0]!.text };
   };
-  await call("bazaar_connect");
+  await provider.connectWithToken(token);
   if (!appId) {
     await call("apps_create", { name: "DataApp", url: "http://localhost:5200/" });
     appId = JSON.parse((await call("apps_list")).text).find((a: any) => a.name === "DataApp").id;

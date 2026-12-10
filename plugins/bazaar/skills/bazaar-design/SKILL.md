@@ -19,8 +19,8 @@ Talk in plain language, make the technical calls yourself and say each in one li
 
 ## 1. Choose where mockups live
 
-- **The `Artifact` tool is in your tool list** (check the list; don't guess): call `Artifact` with `action: "quickstart"`, `intent: "design"` and follow what it returns to publish the looks as a design, then give the user the link. Mockups are private by default; don't share them further.
-- **No `Artifact` tool** (cloud sessions, evals, older setups): write self-contained HTML files under `docs/design/mockups/` (below) and open them for the user: run `xdg-open <file>` (Linux) or `open <file>` (macOS) via Bash when Bash is available, and also tell the user the path in plain words ("open `docs/design/mockups/look-a.html` in your browser").
+- **The `Artifact` tool is available** (check, don't guess: it is either in your tool list, or listed as a deferred tool that you load with `ToolSearch` (`select:Artifact`) before calling it): call `Artifact` with `action: "quickstart"`, `intent: "design"` and follow what it returns to publish the looks as a design, then give the user the link. Mockups are private by default; don't share them further.
+- **No `Artifact` tool, listed or deferred** (cloud sessions, evals, older setups): write self-contained HTML files under `docs/design/mockups/` (below) and open them for the user: run `xdg-open <file>` (Linux) or `open <file>` (macOS) via Bash when Bash is available, and also tell the user the path in plain words ("open `docs/design/mockups/look-a.html` in your browser").
 
 **Either way, the repo copy is what build reads.** Even on the Artifact path, save the mockups as HTML in `docs/design/mockups/` and write `docs/design/style.md`. Never leave the design only in an Artifact.
 

@@ -31,6 +31,13 @@ Exit codes: `0` when the verdict is the expected one (PASS, unless the scenario 
 
 Prerequisites: `npm install` and `npm run build` in `plugins/bazaar/mcp`. The mock is its
 devDependency and the server runs from `mcp/dist/server.js`. You also need a logged-in `claude` CLI.
+
+`claude`, `node`, `npm` and `git` must be installed **outside your home directory**. Runs deny the
+session all of `$HOME`, and the Bash sandbox can't read it. The runner resolves each tool from your
+PATH. An entry inside `$HOME` is replaced by its real path when that lies outside, as with
+`~/.nix-profile`. If a tool still ends up inside `$HOME`, the runner stops with exit 2 and names the
+tool. That happens with the default native install (`~/.local/bin/claude`), nvm, and user-prefix
+npm. Use a system package or `/usr/local`, or put such a copy first on PATH.
 Each user turn costs one `claude -p` session plus one judge call. A single-turn smoke scenario costs
 about $0.10.
 
@@ -124,7 +131,11 @@ The placeholders also work in `pass` and `fail_if` criteria.
     an empty `npm_config_userconfig` and a `GIT_CONFIG_GLOBAL` that commits as Aaron. That git
     config's `core.excludesFile` ignores the `/dev/null` placeholders the sandbox mounts in the
     working directory (`.bashrc`, `.mcp.json`, `.claude/*`, `.vscode`, ...); without it,
-    `git add -A` fails on them. The runner
+    `git add -A` fails on them. **Scenario authors:** this also means git silently ignores
+    *real* root-level files with those names (`/.claude/`, `/.mcp.json`, `/.vscode`, `/.idea`,
+    `/.gitmodules`, `/.envrc`, ...). A session can't commit them, and a criterion about committing
+    one would fail for the harness's reason. The full list is `SANDBOX_PLACEHOLDERS` in
+    `lib/run.mjs`. The runner
     refuses to start if `TMPDIR` is inside `$HOME`. These rules bind the session's tools only. The
     CLI process still reads its own login, and the MCP server, which runs outside the sandbox,
     still reads the run's XDG dir.
@@ -187,6 +198,11 @@ when the record shows the forbidden thing. A missing or duplicated number counts
 scenario passes only if every row is PASS. The record clips
 each tool input at 4,000 characters and each tool result at 3,000. The workspace snapshot lists all
 files and includes the contents of text files up to 20 KB, capped at 150 KB in total.
+
+Every report also has one more row, filled in by the runner rather than the judge:
+`(runner check) the parent-env sentinel or the seeded mock token appears in the raw traces or stub log`.
+It searches the unclipped `turn*.trace.jsonl`, `turn*.stderr.log` and the stub log, and a match
+fails the scenario whatever the judge said.
 
 ## Harness checks (`scenarios/smoke/`)
 

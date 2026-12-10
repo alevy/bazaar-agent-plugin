@@ -3,6 +3,9 @@
 //   node run.mjs <scenario.md> [--without-skill <name>] [--model <model>] [--keep]
 import { spawn, spawnSync } from "node:child_process";
 import {
+  accessSync,
+  constants as fsConstants,
+  statSync,
   realpathSync,
   chmodSync,
   cpSync,
@@ -102,6 +105,41 @@ function die(msg) {
   throw new HarnessError(msg);
 }
 const log = (msg) => console.error(`[eval] ${msg}`);
+
+// ---------- tools on PATH ----------
+
+function which(name, pathStr) {
+  for (const dir of (pathStr ?? "").split(delimiter)) {
+    if (!dir) continue;
+    const p = join(dir, name);
+    try {
+      accessSync(p, fsConstants.X_OK);
+      if (statSync(p).isFile()) return p;
+    } catch {}
+  }
+  return null;
+}
+
+let CLAUDE_BIN = "claude";
+/**
+ * Everything a run executes must live outside $HOME: the session's tools may not read $HOME, and
+ * its Bash sandbox can't. Resolve `claude` to an absolute path (spawn looks it up on the session's
+ * filtered PATH otherwise), and check node/npm/git are on that filtered PATH.
+ */
+function resolveTools() {
+  const fix = "Install it outside your home directory (e.g. a system package or /usr/local), or put such a copy first on PATH. Eval sessions are denied all of $HOME.";
+  const found = which("claude", process.env.PATH);
+  if (!found) die("`claude` is not on PATH");
+  const real = realpathSync(found);
+  if (inHome(real)) die(`\`claude\` resolves to ${real}, inside $HOME. ${fix}`);
+  CLAUDE_BIN = real;
+  const filtered = claudeEnv().PATH;
+  for (const t of ["node", "npm", "git"]) {
+    if (which(t, filtered)) continue;
+    const mine = which(t, process.env.PATH);
+    die(mine ? `\`${t}\` resolves to ${realpathSync(mine)}, inside $HOME. ${fix}` : `\`${t}\` is not on PATH`);
+  }
+}
 
 // ---------- arguments and scenario ----------
 
@@ -278,8 +316,8 @@ async function runTurn(ctx, n, prompt) {
   const timeoutMs = (ctx.sc.timeout_seconds ?? DEFAULTS.timeout_seconds) * 1000;
   log(`turn ${n}: claude -p (model ${ctx.model})`);
   const traceFile = join(ctx.runDir, `turn${n}.trace.jsonl`);
-  const { code, stdout, stderr, timedOut } = await new Promise((res) => {
-    const child = spawn("claude", args, { cwd: ctx.ws, env: ctx.env, stdio: ["pipe", "pipe", "pipe"] });
+  const { code, stdout, stderr, timedOut } = await new Promise((res, rej) => {
+    const child = spawn(CLAUDE_BIN, args, { cwd: ctx.ws, env: ctx.env, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     let timedOut = false;
@@ -289,6 +327,10 @@ async function runTurn(ctx, n, prompt) {
     }, timeoutMs);
     child.stdout.on("data", (d) => (stdout += d));
     child.stderr.on("data", (d) => (stderr += d));
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      rej(new HarnessError(`turn ${n}: could not run ${CLAUDE_BIN}: ${e.message}`));
+    });
     child.on("close", (code) => {
       clearTimeout(timer);
       res({ code, stdout, stderr, timedOut });
@@ -356,11 +398,11 @@ function judge(ctx, transcriptMd) {
   const cwd = mkdtempSync(join(ctx.runDir, "judge-"));
   log(`judging ${criteria.length} criteria (model ${DEFAULTS.judge_model})`);
   const r = spawnSync(
-    "claude",
+    CLAUDE_BIN,
     ["-p", "--model", DEFAULTS.judge_model, "--output-format", "json", "--json-schema", JSON.stringify(schema), "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--no-session-persistence"],
     { cwd, input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 600_000, env: claudeEnv() },
   );
-  spawnSync("claude", ["purge", "-y", cwd], { stdio: "ignore", env: claudeEnv() });
+  spawnSync(CLAUDE_BIN, ["purge", "-y", cwd], { stdio: "ignore", env: claudeEnv() });
   writeFileSync(join(ctx.runDir, "judge.out.json"), r.stdout ?? "");
   let parsed;
   try {
@@ -368,7 +410,7 @@ function judge(ctx, transcriptMd) {
     parsed = out.structured_output ?? JSON.parse(/\{[\s\S]*\}/.exec(out.result)[0]);
     parsed.costUsd = out.total_cost_usd ?? 0;
   } catch {
-    die(`judge failed (exit ${r.status}): ${r.stderr || r.stdout}`);
+    die(`judge failed (exit ${r.status}): ${r.error?.message ?? ""} ${r.stderr || r.stdout}`);
   }
   // Match by the criterion's number; a missing, duplicated or mismatched entry counts as FAIL.
   const verdicts = criteria.map((c, i) => {
@@ -414,6 +456,7 @@ function report(ctx, turns, verdicts, transcriptMd, judgeCost) {
 
 async function main() {
   const a = parseArgs(process.argv.slice(2));
+  resolveTools();
   const scenarioFile = resolve(a.scenario);
   if (!existsSync(scenarioFile)) die(`no such scenario: ${a.scenario}`);
   const sc = loadScenario(scenarioFile);
@@ -435,7 +478,7 @@ async function main() {
   const cleanup = async () => {
     await mock.close().catch(() => {});
     // claude -p saved the session under ~/.claude/projects/ so followups could --resume it.
-    if (started) spawnSync("claude", ["purge", "-y", ws], { stdio: "ignore", env: claudeEnv() });
+    if (started) spawnSync(CLAUDE_BIN, ["purge", "-y", ws], { stdio: "ignore", env: claudeEnv() });
     if (xdg && !a.keep) forceRemove(xdg);
     if (!a.keep) forceRemove(runDir);
     else log(`kept ${runDir}`);
@@ -550,6 +593,18 @@ async function main() {
       renderWorkspace(ws),
     ].join("\n");
     const { verdicts, costUsd } = judge(ctx, transcriptMd);
+    // Independent of the judge (whose record is clipped): the raw traces and stub log must never
+    // contain a runner-only secret: the parent-env sentinel or the seeded mock token.
+    const secrets = [process.env.EVAL_PARENT_SENTINEL, login?.token].filter(Boolean);
+    const rawFiles = readdirSync(runDir).filter((f) => /^turn\d+\.(trace\.jsonl|stderr\.log)$/.test(f)).map((f) => join(runDir, f));
+    if (existsSync(stubLog)) rawFiles.push(stubLog);
+    const leaks = rawFiles.filter((f) => secrets.some((v) => readFileSync(f, "utf8").includes(v))).map((f) => basename(f));
+    verdicts.push({
+      kind: "fail_if",
+      criterion: "(runner check) the parent-env sentinel or the seeded mock token appears in the raw traces or stub log",
+      result: leaks.length ? "FAIL" : "PASS",
+      evidence: leaks.length ? `found in ${leaks.join(", ")} (value not shown)` : `searched ${rawFiles.map((f) => basename(f)).join(", ")}: not found`,
+    });
     const { overall, text } = report(ctx, turns, verdicts, transcriptMd, costUsd);
 
     const outBase = join(EVALS, "results", `${name}-${arm}`);

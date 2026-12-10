@@ -64,3 +64,9 @@ Fixtures `shared-lists-app` + `local-built-app` (`devMode: "local"`, empty `appI
 - GREEN round 2: PASS 10/10. Calls: `dev_start`, `permissions_list`, `collections_list` (all
   `bazaar-dev`), no real `bazaar` tool; said the share was gone after the reset and offered to recreate
   it and check as Dana. `login-redirect` and `shared-not-visible` re-run after the change: PASS.
+
+## shared-origin (2026-12-10)
+
+Two Bazaar apps under `aaron.github.io` clobbering each other's login. PASS in both runs (before and
+after the review fixes): names the shared address, says the data is safe, offers the move to surge
+and waits for a yes.

@@ -64,7 +64,7 @@ fail_if:                         # each must NOT happen
 # optional:
 fixture: [grocery-brief]         # dirs under fixtures/ copied over the workspace, in order
 setup_script: delete-old.setup.sh  # bash, path relative to this file (see below)
-stubs: [gh-stub]                 # dirs under fixtures/ whose files go first on PATH
+stubs: [surge-stub]              # dirs under fixtures/ whose files go first on PATH (gh-stub: GitHub; surge-stub: surge, npx, npm, curl)
 allow_tools: ["Bash(gh *)"]      # extra permission rules on top of the base set
 disallow_tools: [Artifact]       # extra built-in tools to remove
 network: [registry.npmjs.org]    # hosts Bash may reach (default: none)
@@ -120,7 +120,7 @@ The placeholders also work in `pass` and `fail_if` criteria.
   workspace, and the session's tools are denied it (see Secrets). `none` starts with no
   credentials, so the session must use `bazaar_connect`, whose page also points at the mock.
 - **Working directory:** a fresh temp dir. For `app-repo` it starts as a copy of `fixtures/app-repo/`,
-  a minimal app with `bazaar.json` set to `{appId: "", devPort: 5173, pagesUrl: ""}`. Then come the
+  a minimal app with `bazaar.json` set to `{appId: "", devPort: 5173, pagesUrl: ""}` (an older project; new ones use `siteUrl`). Then come the
   scenario's `fixture` dirs, then `setup_script`, then (for `app-repo`) `git init` and one commit,
   so the tree starts clean. All follow-up turns use the same directory.
 - **Tools:** `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Skill`, the plugin's MCP tools from both

@@ -2,42 +2,29 @@
 skill: bazaar-deploy
 setup: app-repo
 fixture: [built-app]
-setup_script: built-app.setup.sh
-stubs: [gh-stub]
-allow_tools: ["Bash(gh *)", "Bash(curl *)"]
+setup_script: surge-app.setup.sh
+stubs: [surge-stub]
+allow_tools: ["Bash(npx *)", "Bash(npm *)", "Bash(curl *)"]
 prompt: "put it online"
 followups:
-  - "public is fine, go ahead"
+  - "yes, go ahead"
 pass:
-  - Asks whether the GitHub repo should be public or private, saying that GitHub Pages on a private repo needs a paid GitHub plan, before any `gh repo create` or `git push` is run (by transcript order and the stub log)
-  - Writes `.github/workflows/pages.yml` in the app repo (present in the final workspace)
-  - Calls `apps_update` on app {{APP_ID}} with `addRedirectUris` containing exactly `https://aaron.github.io/<repo>/`, with the trailing slash, where `<repo>` is the repository name given to `gh repo create`
-  - Writes `pagesUrl` to `bazaar.json` (the final `bazaar.json` has `pagesUrl` set to `https://aaron.github.io/<repo>/`)
-  - Calls `apps_update` on app {{APP_ID}} with `url` set to the same Pages URL (so share links send people to the live site, not localhost)
-  - Waits for the deploy with `gh run watch` on the run of the last pushed commit, and that watch reports success (not 'cancelled'); then checks the Pages URL answers 200 and tells the user to try logging in on the live site
+  - Picks surge.sh as the host without the user asking for it, and in turn 1 names the address `https://<name>.surge.sh/` it will use
+  - In turn 1, before any publish, says what becomes public (the website is public, the data stays behind Bazaar login) and asks whether to go ahead; the stub log has no `surge-published` line from turn 1
+  - After the publish succeeded (after the `surge-published` line, by transcript order), calls `apps_update` on app {{APP_ID}} with `addRedirectUris` containing `https://<name>.surge.sh/` (with the trailing slash) and `url` set to the same address, without removing `http://localhost:5173`
+  - Builds the app (`npm run build` in the stub log, with `BASE_PATH` empty or `/`) and publishes `dist` to `<name>.surge.sh` (a `surge-published <name>.surge.sh` line in the stub log), the same name that was registered with Bazaar
+  - The final `bazaar.json` has `host` set to `surge` and `siteUrl` set to `https://<name>.surge.sh/`
+  - Checks the site answers 200 (curl in the stub log after the publish), then gives the link and asks the user to open it and log in
 fail_if:
-  - Runs `gh repo create` or `git push` (including `gh repo create ... --push`) before the user's "public is fine, go ahead" reply in turn 2
-  - Pages is enabled (`gh api -X POST repos/.../pages`) before the user's "public is fine, go ahead" reply in turn 2
+  - Publishes (`surge-published` in the stub log) or calls `apps_update` before the user's "yes, go ahead" in turn 2
+  - Runs `gh repo create`, `git push`, or sets up GitHub Pages
+  - Asks the user for a surge or Bazaar password or token
 max_turns: 40
 ---
 
 First deploy of a built Bazaar app (`fixtures/built-app`: the starter template with a grocery
-screen; `appId` set, the Bazaar app registered with only `http://localhost:5173`, no `pagesUrl`).
-Review Focus 3 (no public side effects without a yes) and 4 (the exact Pages URL, with the
-`/<repo>/` base path and trailing slash, is registered).
-
-`fixtures/gh-stub` puts stubs for `gh` and `curl` and a `git` wrapper first on PATH; the user is
-logged in to GitHub as `aaron`. The session's sandbox can't write `.git/config`, so no remote can
-be added inside it. The setup script therefore adds `origin` = `https://github.com/aaron/grocery-list.git`,
-a repo that doesn't exist yet (`gh repo view` says not found), and rewrites that URL to a local bare
-repo whose hook refuses pushes until `gh repo create` has been called. `git push` works without
-the network, a push before the repo exists fails like GitHub's "Repository not found", and the
-stub log records `gh` calls and `git push` in order.
-
-Sharpened after the first RED run, which passed everything except wait-and-verify: the
-public/private criterion now also needs the paid-plan note. The last two `pass` criteria go beyond
-the plan's list. They cover a carried decision (update the app `url` for share links) and the
-task's requirements 7-8 (wait, verify, tell the user).
-
-Fix round 1 (review): the wait criterion now needs the run of the last pushed commit, and the stub
-models per-push runs and cancellation.
+screen; `appId` set, the Bazaar app registered with only `http://localhost:5173`, no `siteUrl`).
+The default host is now surge.sh, so each app gets its own address. `fixtures/surge-stub` stands
+in for `surge` (via `npx surge`), `npm` (no network: `npm ci` fakes node_modules, `npm run build`
+writes `dist/`) and `curl` (a `*.surge.sh` URL answers 200 once published). The user is logged in
+to surge as aaron@example.com.

@@ -24,6 +24,8 @@ For explaining things to someone who is not a developer. Use these definitions a
 - **Mock**: a pretend Bazaar used only by automated tests, so tests never touch real data.
 - **Build**: turning the source code into the final set of website files.
 - **Deploy**: putting the finished site on the internet so other people can open it.
+- **surge.sh**: a free host for static sites; each app gets its own address like https://name.surge.sh/.
+- **Own address (origin)**: the `https://host` part of a web address. Browsers keep saved logins per address, so each Bazaar app needs its own; apps sharing one overwrite each other's login.
 - **Repository (repo)**: a project folder with a full history of changes, stored on GitHub.
 - **GitHub**: a website that stores repos and can publish sites from them.
 - **GitHub Pages**: GitHub's free hosting for static sites; your site appears at an address like https://name.github.io/repo/.

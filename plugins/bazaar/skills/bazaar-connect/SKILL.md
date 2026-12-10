@@ -1,6 +1,6 @@
 ---
 name: bazaar-connect
-description: Use when Bazaar isn't connected yet, a Bazaar tool says the connection is missing or expired, the user asks to connect or log in to Bazaar, has trouble with the token page, offers to paste or send a token in chat, or when a Bazaar app is about to be deployed and the GitHub login hasn't been checked.
+description: Use when Bazaar isn't connected yet, a Bazaar tool says the connection is missing or expired, the user asks to connect or log in to Bazaar, has trouble with the token page, offers to paste or send a token in chat, or when a Bazaar app is about to be deployed and the publishing login (surge.sh, or GitHub for GitHub Pages) hasn't been checked.
 ---
 
 # Connecting to Bazaar
@@ -37,11 +37,16 @@ In one reply: get a fresh link (`bazaar_connect`), show it, give the copy steps 
 
 Never read, write or suggest editing anything under `~/.config/bazaar-mcp/`, and never suggest creating a credentials file by hand.
 
-## GitHub login (only when deploy is next)
+## Publishing login (only when deploy is next)
 
-Check GitHub only when the next step is publishing. Run `gh auth status`:
+Check this only when the next step is publishing. The default host is surge.sh: run `npx --yes surge whoami < /dev/null`.
+- It prints an email: logged in; name it in one line.
+- Not logged in: ask the user to type `! npx surge login --browser` in this chat box (the `!` runs it on their computer). It opens their browser to sign in or make a free account with an email.
+- `npx` can't reach the internet (sandboxed session): say publishing will need the user to run the surge commands with `!` themselves, and carry on.
+
+Only when the app goes on GitHub Pages (the user asked for it, or it's already there), check GitHub instead. Run `gh auth status`:
 - Logged in: name the GitHub account in one line.
 - Not logged in: ask the user to type `! gh auth login` in this chat box (the `!` runs it on their computer) and pick "GitHub.com", then "Login with a web browser".
 - `gh` not found: GitHub's command-line tool isn't installed. Don't send them to `gh auth login`. Explain that publishing needs this one-time install, point them to https://cli.github.com (Mac with Homebrew: `brew install gh`), and offer to continue the rest now and come back to it before publishing.
 
-Never ask for a GitHub password or token in chat.
+Never ask for a surge or GitHub password or token in chat.

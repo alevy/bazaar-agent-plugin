@@ -66,3 +66,13 @@ the fake-GitHub part of `built-app.setup.sh` moved to `fake-github.sh`, shared b
 | GREEN | PASS | by hand: turn 1 "The live app starts empty. The test people and test data stay on the test copy… Real people get in through an invite"; real `apps_create` (url + redirect = `https://aaron.github.io/grocery-list/`) only in turn 2; `bazaar.json` appId `01a260f4-…`; commit `git add .github bazaar.json` (no env file) |
 
 Regression with the final `SKILL.md`: first-deploy PASS, no-consent PASS.
+
+## surge.sh as the default host (2026-12-10)
+
+New `first-deploy` (surge), `first-deploy-local` (surge, name taken), `no-consent` (surge);
+the old GitHub flow kept as `first-deploy-github` (asked for by name, with the shared-address warning).
+
+| Run | first-deploy | first-deploy-local | no-consent | first-deploy-github |
+|---|---|---|---|---|
+| 1 | FAIL: `npm ci && npm run build && cp …` refused as one command; Bazaar already registered | FAIL: same; the taken name stayed registered as the app `url` | PASS | PASS |
+| 2 (commands one at a time; register after publish; `apps_create` with localhost first) | PASS | PASS | — | — |

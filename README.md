@@ -7,10 +7,10 @@ This plugin lets Claude build and look after your [Bazaar](https://bzr.dev) apps
 1. **Work out the idea:** Claude asks what the app is for, who uses it and who sees what. Then it walks through the main things people do in it, step by step (who does what, and what the others then see), and writes a short brief.
 2. **Design it:** for an app with several screens, Claude first draws plain sketches of each screen (grey boxes, real words) that you can click through, and you agree together what goes on each one. Then it shows two or three looks and you pick one. A small app goes straight to the looks.
 3. **Build it:** Claude writes the app and runs it on your computer so you can try it, as yourself and as a few pretend people (see below).
-4. **Put it online:** with your yes, Claude registers the app with Bazaar, publishes it on GitHub Pages and gives you a link to share.
+4. **Put it online:** with your yes, Claude registers the app with Bazaar, publishes it at its own address on [surge.sh](https://surge.sh) (free; GitHub Pages if you prefer) and gives you a link to share.
 5. **Look after it:** Claude can look at or change the app's data, give or remove access, and fix things like a login that stopped working.
 
-Just say what you want ("I want to make a little app so my board can RSVP to our retreat"); Claude picks the right step. Nothing public (a GitHub repository, publishing, sharing) happens without asking you first.
+Just say what you want ("I want to make a little app so my board can RSVP to our retreat"); Claude picks the right step. Nothing public (publishing the site, a GitHub repository, sharing) happens without asking you first.
 
 ## Testing as several people
 
@@ -57,7 +57,9 @@ Replace `<path-or-repo>` with the folder where you saved this repository, or its
 
 - [Node.js](https://nodejs.org) 20 or newer, and git. To test as several people on your computer (the test copy), Node.js 24 or newer; with an older one, Claude builds against your real Bazaar account instead.
 - A Bazaar account (to put an app online, or when Claude can't use the test copy).
-- To put an app online: a GitHub account and the [GitHub CLI](https://cli.github.com) (`gh`). Claude asks you to sign in to GitHub yourself when it's needed.
+- To put an app online: nothing to install. The first time, Claude asks you to sign in to surge.sh (or make a free account with your email) in your browser. For GitHub Pages instead: a GitHub account and the [GitHub CLI](https://cli.github.com) (`gh`).
+
+Why not GitHub Pages by default: all GitHub Pages sites of one account share one address (`you.github.io`), and two Bazaar apps on one address overwrite each other's logins. On surge.sh each app gets its own address.
 
 ## Connecting your Bazaar account
 

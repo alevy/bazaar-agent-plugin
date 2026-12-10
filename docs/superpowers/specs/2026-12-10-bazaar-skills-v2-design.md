@@ -215,7 +215,7 @@ New and changed scenarios, all with RED and GREEN runs as in v1:
 1. **Test users inside Bazaar.** An app owner can create pretend users scoped to their app, or act as one, for multi-user testing in cloud and web sessions. This becomes the main testing story once the MCP server is hosted.
 2. (Existing) A developer-scoped token, and hosting the MCP server.
 3. (Optional, later) A save and load feature in `@bzr/bazaar-mock` that keeps the same ids, if keeping test data across sessions ever matters.
-4. (Later) Per-app origin isolation, or guidance for apps sharing `<owner>.github.io`.
+4. **Per-app storage names in the SDK** (updated 2026-12-10). `@bzr/bazaar` 1.12.0 stores its login under fixed names (`bazaar_token`, `bazaar_api_uri`, `bazaar_pkce_*`; `dist/bazaar.esm.js:241`), so two apps on one origin overwrite each other's login. Namespacing them by app id (`bazaar_<appId>_token`, …) fixes that on any host. Separately, the plugin now deploys to surge.sh by default so each app has its own origin (see `2026-12-10-deploy-hosts-design.md`); apps on one origin can still read each other's tokens, so own-origin hosting stays the advice.
 
 ## 7. Left to the builder
 

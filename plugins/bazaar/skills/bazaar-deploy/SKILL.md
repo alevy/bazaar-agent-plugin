@@ -1,15 +1,17 @@
 ---
 name: bazaar-deploy
-description: Use when a Bazaar project (a folder with bazaar.json) should go online, such as "put it online", "publish it", "deploy" or "give me a link people can open", or when a Bazaar app's GitHub Pages site needs setting up again. Not for deploying projects that have no bazaar.json.
+description: Use when a Bazaar project (a folder with bazaar.json) should go online, such as "put it online", "publish it", "deploy", "update the live site" or "give me a link people can open", or when a Bazaar app's live site needs setting up again or moving. Not for deploying projects that have no bazaar.json.
 ---
 
 # Putting a Bazaar app online
 
 ## Overview
 
-The app goes on **GitHub Pages**, built by a GitHub Actions workflow. Bazaar keeps the data, so the website itself is only static files.
+The app is only static files (Bazaar keeps the data), so any static host works. **The default is surge.sh**: each app gets its own address (`https://<name>.surge.sh/`), free, with HTTPS, and publishing is one command from this computer. **GitHub Pages** is the option when the user asks for it; follow [references/github-pages.md](references/github-pages.md) then.
 
-Nothing public happens without the user's yes. **Creating the GitHub repo, pushing and turning on Pages all need an explicit yes in this conversation.** Ask first, then stop and wait. Only a clear go-ahead counts ("yes", "go ahead", "public is fine"). "Hmm", "let me think", "maybe" or a question back mean **no for now**.
+Why its own address matters: browsers keep a site's saved logins per address, and every Bazaar app saves its login under the same names. Two Bazaar apps on one address (such as two GitHub Pages sites under one `<owner>.github.io`) overwrite each other's login: one shows the other's data, or seems to lose its own.
+
+Nothing public happens without the user's yes. **Publishing a site, registering the live address with Bazaar, and creating a GitHub repo or pushing all need an explicit yes in this conversation.** Ask first, then stop and wait. Only a clear go-ahead counts ("yes", "go ahead", "publish it"). "Hmm", "let me think", "maybe" or a question back mean **no for now**: say nothing has been published, repeat in a line what would become public, and that they can come back with "go ahead".
 
 Talk in plain language. Make the technical calls yourself and say each in one line. With a clearly technical user, skip the explanations.
 
@@ -22,22 +24,56 @@ Talk in plain language. Make the technical calls yourself and say each in one li
    - `appId` empty and `devMode` is `"local"` with `built: true`: it was only ever tested on the **local test copy**. This is a **first deploy from local mode**: see "From the local test copy" below, then carry on.
    - `appId` empty otherwise: the app isn't built yet, so go to `bazaar:bazaar-build` first.
    - If a Bazaar tool says the connection is missing or expired, use `bazaar:bazaar-connect`.
-2. **Ready to build on GitHub?** The workflow runs `npm ci` then `npm run build`, so it needs `package.json` with a `build` script, a committed `package-lock.json`, and `vite.config.ts` that sets `base: process.env.BASE_PATH ?? "/"`. If `base` is missing or hard-coded, fix it (it's the cause of a blank page on Pages). If `node_modules/` exists, run `npm run build` once as a check.
-3. **GitHub login.** Run `gh auth status`.
-   - Logged in: note the account. Get the owner name with `gh api user --jq .login`.
-   - `gh` reports not logged in: ask the user to type `! gh auth login` in this chat box (the `!` runs it on their computer), then pick "GitHub.com" and "Login with a web browser". Wait for them. **Never ask for a GitHub password or token, and never run the login yourself with a token.**
-   - `gh: command not found`: GitHub's command-line tool isn't installed, so `gh auth login` can't work yet. Explain that publishing needs a one-time install from https://cli.github.com (on a Mac with Homebrew: `brew install gh`), then the login above. Stop here until it's done.
-   - Cloud session (no browser on this machine): say that publishing works best from the Claude desktop app or a local Claude Code session. Try anyway if `gh` is logged in.
-4. **Git and remote.** Run `git status --short` and `git remote -v`.
-   - Not a git repo yet: fine. You'll run `git init -b main` after the yes.
-   - No `origin`: you'll create a new repo.
-   - `origin` is `github.com/<owner>/<repo>` with the user's own login as owner: check `gh repo view <owner>/<repo> --json visibility`. If it exists, reuse it and state its visibility in the question. If it's "not found", the remote was set up but the repo was never created, so create it under that name.
-   - `origin` belongs to someone else (for example a cloned template): don't push there. Offer a new repo under the user's account in the question.
-   - If the repo to reuse is **private**, do the free-plan check below before asking.
-5. **Pick the repo name.** Use `package.json` `name`, or the app's name in lowercase with hyphens. Exception: a repo named `<owner>.github.io` is the user's personal site and is served at the root (see "User site" below).
-6. **The Pages URL** is `https://<owner>.github.io/<repo>/`: owner in lowercase, repo exactly as named. **Register it with the trailing slash**: the app builds its login return address as `window.location.origin + import.meta.env.BASE_URL`, which on Pages is exactly that string. Bazaar also accepts a registered URL that lacks only that final slash, but a missing `/<repo>/`, `http` instead of `https`, a different case or another host never matches, and the login is refused. You know it now, before anything exists.
+2. **Where does it go?**
+   - `host` is `"surge"`, or `siteUrl` ends in `.surge.sh/`: surge (below). Already deployed: see "Already online".
+   - `host` is `"github-pages"`, or a non-empty `pagesUrl` (older projects) and no `host`: it's on GitHub Pages. See "Already online", which includes the move offer.
+   - Not deployed yet: **surge**, unless the user asked for GitHub Pages or a GitHub repo for the site; then follow [references/github-pages.md](references/github-pages.md). If they want it on their own domain, surge does that too (free, with HTTPS): see "Own domain".
+   - They name another host (Cloudflare, Netlify, Vercel…): help with it using that host's own docs (Cloudflare: https://developers.cloudflare.com/workers/llms.txt), with the same rules: its own address, register it with Bazaar (`addRedirectUris` + `url`), a yes before publishing.
 
-**Private and the free plan.** Whenever the repo will be private (chosen or reused), check `gh api user --jq .plan.name`. If it's `free`, say Pages won't work on a private repo with this plan, and offer public, or upgrading first.
+## surge.sh
+
+### Checks, without changing anything
+
+1. **Builds?** `package.json` has a `build` script and `vite.config.ts` has `base: process.env.BASE_PATH ?? "/"` (surge serves at the root, so the base is `/`; fix a hard-coded base). If `node_modules/` is missing, you'll run `npm ci` (or `npm install` without a `package-lock.json`) after the yes.
+2. **surge login.** Run `npx --yes surge whoami < /dev/null` (`npx` fetches surge's command-line tool the first time; no install needed).
+   - It prints an email: logged in. Note it.
+   - Not logged in: ask the user to type `! npx surge login --browser` in this chat box (the `!` runs it on their computer). It opens their browser to sign in, or to make a free account with just an email. Wait for them, then check again. **Never ask for a surge password or token, and never log in for them.**
+   - `npx` can't reach the internet (sandboxed session): ask the user to run the surge commands with `!` themselves when you get there.
+3. **Pick the address.** `<name>.surge.sh`, with `<name>` from `package.json` `name`, or the app's name in lowercase with hyphens. If `<name>` is still a template default (`bazaar-app`), use the app's name. Run `npx --yes surge list < /dev/null`: if `<name>.surge.sh` is already one of the user's own sites and this project's `siteUrl` isn't it, it's another app of theirs; pick another name, or publishing would replace that app. The site URL is `https://<name>.surge.sh/`, **with the trailing slash**: the app sends `window.location.origin + "/"` as its login return address, and Bazaar only accepts registered addresses (a missing final slash is the one difference it forgives).
+
+### 1. Ask once, then stop
+
+Say in one message:
+- what will happen: the app gets built on this computer and published at `https://<name>.surge.sh/` (if that name is taken, you'll add a short suffix and say so), and the Bazaar app gets told about that address so login works there.
+- **what becomes public:** the website is public on the internet. Anyone with the link can open it, but they must log in to Bazaar to see any data, and they only see what has been shared with them. Only the built site is uploaded: not the source folder, not `docs/` (the brief and mockups stay on this computer). In an owner-operated app, the built site contains the owner's Bazaar user id (an id, not a password).
+- one question: **"Shall I go ahead?"**
+
+Then **stop and wait**. Don't build, publish or register anything in this reply.
+
+### 2. After the yes
+
+Say each step in one line as you go. Run each command on its own (`npm`, `npx`, `curl`), not chained with `&&` or other tools: a permission setting may allow one and refuse another. If a command is refused, do that step another way (a file tool instead of a shell command), or give the user the command to run with `!`.
+
+The Bazaar app learns the live address only **after** surge has published it, so a failed build or a refused name never leaves the app pointing at a site that doesn't exist (or someone else's).
+
+1. **From the local test copy only:** do the steps under "From the local test copy" first. They create the real app, whose id the build needs.
+2. **Build.** `npm ci` if `node_modules/` is missing, then `npm run build` (without `BASE_PATH` set). If the build fails, explain it in plain words, fix it and build again. If the app shows different pages at different paths of its own (client-side routes), also make `dist/200.html` as a copy of `dist/index.html` with the Read and Write tools, so surge serves the app for those paths.
+3. **Publish.** `npx --yes surge ./dist <name>.surge.sh`.
+   - Refused because the name belongs to someone else ("You do not have permission…"): add a short suffix (e.g. `<name>-<4 random letters>`), publish again, and say the new address. The site URL is now that address.
+   - It asks for a login or an email: the login lapsed. Stop and ask the user to run `! npx surge login --browser`, then publish again.
+   - Can't reach surge (sandboxed session): ask the user to type the command with `!` in front, then carry on.
+4. **Tell Bazaar the address.** One `apps_update` on the `appId` from `bazaar.json` with `addRedirectUris: ["<site URL>"]` (keep `http://localhost:<devPort>` so local testing still works) and `url: "<site URL>"`, because share links send people to the app's `url`. Use the address surge actually published. Check that the result lists it.
+5. **Save it locally.** In `bazaar.json` set `"host": "surge"` and `"siteUrl": "<site URL>"`.
+6. **Check the site.** `curl -s -o /dev/null -w '%{http_code}' <site URL>` should print `200`. If not, wait a few seconds and try again, up to about a minute.
+7. **Hand over.** Give the link and ask the user to **open it and log in** to check that login works on the live site. Summarize in plain words:
+   - the site is public, the data stays behind Bazaar login, and the Bazaar app now accepts logins from the live address and share links point there
+   - updating it later: you rebuild and publish again when they say so (the live site doesn't change by itself)
+   - **new surge account:** surge sent them an email; until they click the link in it, the site stops serving about 90 minutes after the first publish. (`npx surge verify` resends it.)
+   - optional: they can keep the code safe and versioned on GitHub too, separately from hosting, if they want.
+
+### Own domain
+
+surge serves custom domains free, with HTTPS. Publish to the domain (`npx --yes surge ./dist <domain>`), have the user add the DNS record surge's docs give, and register `https://<domain>/` with Bazaar (redirect URI and `url`) as above. For details, read surge's agent docs: https://surge.sh/llms.txt (it points to https://surge.sh/docs/agents).
 
 ## From the local test copy (`devMode: "local"`, empty `appId`)
 
@@ -47,89 +83,37 @@ Two kinds of Bazaar tools are loaded: the real one (`mcp__plugin_bazaar_bazaar__
 
 - **Before asking:** check the real connection with the real `bazaar_whoami`. Not connected: use `bazaar:bazaar-connect` first, then come back. Note the user id it returns.
 - **Owner-operated app** (the brief or the code uses `OWNER_ID`): on the test copy, the owner is the test "you". The live site needs the user's real Bazaar id instead.
-- **In the question (section 1) also say:**
+- **In the question also say:**
   - you'll register the app on their real Bazaar account (so far it only exists on the test copy)
   - the test people and test data don't come along: the live app starts empty
   - on the live site everyone logs in with a real Bazaar account, and real people get in by being invited (a grant or a share link), not as the test people
-- **After the yes**, section 2's step 2 becomes:
-  1. Real `apps_create` with the app's name, `url: "<Pages URL>"` and `redirectUris: ["<Pages URL>", "http://localhost:<devPort>"]`.
-  2. Write the real id it returns to `bazaar.json` `appId`. Never write a `local-…` id there. Leave `devMode: "local"` and `.env.development.local` as they are, so the test copy keeps working.
+- **After the yes**, before building:
+  1. Real `apps_create` with the app's name, `url: "http://localhost:<devPort>"` and `redirectUris: ["http://localhost:<devPort>"]`. The live address is added after surge publishes it (step 4 of "After the yes"), so it's never registered before it exists.
+  2. Write the real id it returns to `bazaar.json` `appId` (the build reads it from there). Never write a `local-…` id there. Leave `devMode: "local"` and `.env.development.local` as they are, so the test copy keeps working.
   3. Owner-operated: in `src/config.ts`, set `export const OWNER_ID: string = import.meta.env.VITE_OWNER_ID || "<real user id>";` (create the file if needed and make the code import `OWNER_ID` from it). The test copy keeps its test owner; the live site uses the real one.
-  4. Check `git status --short` never lists `.env.development.local` or `.bazaar-dev/`; if it does, add them to `.gitignore`.
-- **In the hand-over** (section 2, step 8), repeat in a line that the live app starts empty and that people join by invite. Owner-operated: offer to redo the owner's setup on the live app (groups, grants, starting data) with the console tools, after a yes.
+  4. If the project is a git repo, check `git status --short` never lists `.env.development.local` or `.bazaar-dev/`; if it does, add them to `.gitignore`.
+- **In the hand-over**, repeat in a line that the live app starts empty and that people join by invite. Owner-operated: offer to redo the owner's setup on the live app (groups, grants, starting data) with the console tools, after a yes.
 
-## 1. Ask once, then stop
+## Already online (`siteUrl` or `pagesUrl` set)
 
-Say in one message:
-- what will happen: a new GitHub repo `<owner>/<repo>` (or the existing one), the code pushed to it, and GitHub Pages switched on. The app will then be at the Pages URL.
-- **what becomes public:** the website is public on the internet either way. Anyone with the link can open it, but they must log in to Bazaar to see any data, and they only see what has been shared with them. A **public** repo also lets anyone read the code. A **private** repo keeps the code hidden, but **GitHub Pages on a private repo needs a paid GitHub plan** (Pro, Team or Enterprise).
-- **what else a public repo shows:** everything committed, including `docs/brief.md` and the mockups in `docs/design/` (they may name real people), and, in an owner-operated app, the owner's Bazaar user id in `src/config.ts` (an id, not a password). Offer to leave `docs/` out of the public repo (add it to `.gitignore`) if they prefer.
-- your recommendation (public, unless the code holds something they don't want seen; there are no passwords in it).
-- one question: **"Public or private, and shall I go ahead?"**
-
-Then **stop and wait**. Don't create, push or enable anything in this reply.
-
-What counts as a yes:
-- **Yes:** the visibility and a go-ahead together ("public is fine, go ahead", "private, yes do it"), or a plain "yes, go ahead" when only one option was left open.
-- **Not yet:** a bare visibility answer ("private"). Confirm once: "Private it is. Shall I go ahead?"
-- **No for now:** anything unclear, e.g. "hmm, let me think about it". Don't publish. Say nothing has been created or pushed, repeat in a line what would become public, and say they can come back with "go ahead" whenever they're ready.
-
-## 2. After the yes
-
-Say each step in one line as you go. Run `git`, `gh` and `curl` as separate commands, not chained with other tools. If one command is refused by a permission setting, that refusal is about that command only: do the step another way (a file tool instead of a shell command) and continue. Stop only if `git` or `gh` itself is refused; then give the user the remaining commands to run with `!`.
-
-Everything goes into **one commit and one push**, so there is exactly one deploy to wait for.
-
-1. **Workflow file.** Read `pages.yml` from this skill's folder with the Read tool and create `.github/workflows/pages.yml` with the Write tool, unchanged (Write makes the folders; don't use `mkdir` or `cp`). For a user site, change its `BASE_PATH` line (below).
-2. **Register the Pages URL with Bazaar.** (From the local test copy: instead do the four steps under "After the yes" in that section, then go on with 3.) Make one `apps_update` call on the `appId` from `bazaar.json` with:
-   - `addRedirectUris: ["<Pages URL>"]`, so login works on the live site. Keep the local address (`http://localhost:<devPort>`) so local testing still works.
-   - `url: "<Pages URL>"`, because share links send people to the app's `url`. If it still says localhost, people who open a share link land on a page that doesn't exist.
-
-   Check that the result lists the Pages URL.
-3. **Save it locally.** Set `"pagesUrl": "<Pages URL>"` in `bazaar.json`.
-4. **Commit.** If it isn't a git repo yet, run `git init -b main`. Run `git status --short` and look at what would go public. If anything is unexpected, such as `.env` files, keys, credentials, exports of real data or big binaries, name it, leave it out (add it to `.gitignore`) and mention it. Leave `docs/` out too if the user asked (add `docs/` to `.gitignore`). Then `git add` the app's files and commit with a plain message ("Publish with GitHub Pages"). The workflow deploys from `main`. If the branch has another name, run `git branch -M main`.
-5. **Create the repo, turn on Pages, then push.** Pages goes on before the push, so the first run can deploy.
-   - Create, without pushing:
-     - No remote yet: `gh repo create <repo> --public --source=. --remote=origin` (or `--private`).
-     - `origin` set but the repo doesn't exist: `gh repo create <owner>/<repo> --public` (no `--source`).
-     - Existing repo: skip this step.
-   - Pages with GitHub Actions as the source: `gh api -X POST repos/<owner>/<repo>/pages -f build_type=workflow`. A **409** ("already enabled") is fine.
-   - Push: `git push origin main`.
-   - If `git remote add` fails with "could not lock config file", or the push can't reach github.com, the session is sandboxed. Ask the user to type the command themselves with `!` in front (e.g. `! git push origin main`), then carry on.
-6. **Wait for this commit's deploy.** Get the commit with `git rev-parse HEAD`. Then find its run: `gh run list --workflow pages.yml --commit <sha> --limit 1 --json databaseId --jq '.[0].databaseId'`. It can take a few seconds to appear, so if it prints nothing or `null`, wait 5 seconds and try again, up to about 6 times. Then run `gh run watch <id> --exit-status` and tell the user it usually takes one to three minutes.
-   - Always watch the run for the commit you just pushed. An older run marked **cancelled** is normal (a newer push replaced it) and is not a failure.
-   - No run for this commit after the retries: check that Actions is enabled for the repo (`gh api repos/<owner>/<repo>/actions/permissions --jq .enabled`) and that `.github/workflows/pages.yml` is in the pushed commit (`git ls-tree -r HEAD --name-only`). Tell the user plainly what you found (for example "GitHub Actions is switched off for this repo, so nothing built the site") and how it gets fixed.
-   - If *this* run fails, read `gh run view <id> --log-failed`, explain it in plain words, fix it, commit and push (the yes they gave covers fixes to this deploy), and watch the new commit's run.
-7. **Check the site.** Run `curl -s -o /dev/null -w '%{http_code}' <Pages URL>`. It should print `200`. A 404 just after the first deploy usually means GitHub is still publishing, so wait about 30 seconds and try again, up to about 3 minutes.
-8. **Hand over.** Give the link and ask the user to **open it and log in** to check that login works on the live site. Summarize in plain words:
-    - repo `<owner>/<repo>` (public or private), and that every future push to `main` updates the site
-    - the site is public, the data stays behind Bazaar login
-    - the Bazaar app now accepts logins from the live address, and share links point there
-
-## User site (`<owner>.github.io`)
-
-A repo named exactly `<owner>.github.io` is served at `https://<owner>.github.io/`, not under `/<repo>/`. For it:
-- in `.github/workflows/pages.yml` replace `BASE_PATH: /${{ github.event.repository.name }}/` with `BASE_PATH: /`
-- the Pages URL is `https://<owner>.github.io/`, with the trailing slash. Register that, set it as `url`, and write it to `pagesUrl`.
-
-Only use this name if the user asks for their personal site. Otherwise pick a normal repo name.
-
-## Already deployed (`pagesUrl` set)
-
-Changes go online with a push to `main`, and pushing needs the user's yes like before. If login fails on the live site, check `apps_get`: is `pagesUrl` among the redirect URIs (with the trailing slash; one missing only the final slash also matches, but not one missing `/<repo>/`, using `http`, or on another host), and is `url` set to it? Fix that with `apps_update`, or use `bazaar:bazaar-debug`.
+- **On surge:** to update, say what changed, ask "Shall I publish the update?", and after the yes build (and `200.html` if the app uses it), publish to the same address and check it answers `200`.
+- **On GitHub Pages:** changes go online with a push to `main`, after a yes ([references/github-pages.md](references/github-pages.md)).
+  - **Shared address:** if the address is `https://<owner>.github.io/<repo>/` (not a custom domain), it shares its address with every other Pages site of that account. Say so in a line, and if the user reports wrong or missing data, being logged out, or has another Bazaar app on that account, name it as the likely cause. **Offer to move it to surge** (its own address, free). Moving, after a yes: publish to surge as above; `apps_update` with the new address in `addRedirectUris`, as `url`, and the old one in `removeRedirectUris`; set `host` and `siteUrl` in `bazaar.json` (remove `pagesUrl`); delete `.github/workflows/pages.yml`, so later pushes don't rebuild the old site (the code can stay on GitHub); check it answers `200`. Then tell them: their data is in Bazaar and isn't affected, everyone logs in once at the new address, and share links now point there. Say the old address still shows the last version but login no longer works there, and offer, as a separate yes, to switch it off (`gh api -X DELETE repos/<owner>/<repo>/pages`).
+- **Login fails on the live site:** check `apps_get`: is the site URL among the redirect URIs (with the trailing slash; one missing only the final slash also matches, but not another path, `http`, or another host), and is `url` set to it? Fix with `apps_update`, or use `bazaar:bazaar-debug`.
 
 ## Red flags: stop
 
 | Thought | Reality |
 |---|---|
-| "They asked to put it online, that's consent" | The request isn't a yes to *public*. Ask public or private and wait. |
-| "'Hmm, let me think' / 'maybe' / 'sounds ok?'" | That isn't a yes. Nothing gets created or pushed. |
-| "I'll create the repo private first, it's harmless" | It still creates something on their account. Ask first. |
-| "`https://<owner>.github.io` is close enough" | Register `https://<owner>.github.io/<repo>/`, with the slash, as the app sends it. Only the final slash may differ; a missing `/<repo>/`, `http` or another host is refused. |
+| "They asked to put it online, that's consent" | The request isn't a yes to publishing. Say what becomes public, ask, and wait. |
+| "'Hmm, let me think' / 'maybe' / 'sounds ok?'" | That isn't a yes. Nothing gets built for publishing, published, registered or created. |
+| "GitHub Pages is the usual place" | Two Bazaar apps under one `<owner>.github.io` clobber each other's logins. surge unless they ask for Pages. |
+| "I'll ask for their surge password / a token to save them a step" | Never. They run `! npx surge login --browser`. Same for GitHub: `! gh auth login`. |
+| "`https://<name>.surge.sh` is close enough" | Register `https://<name>.surge.sh/` as the site URL, and the address actually published if the name changed. |
 | "Redirect URI added, done" | Also set the app `url`, or share links point at localhost. |
-| "I'll ask for a GitHub token to save them a step" | Never. They run `! gh auth login`. |
-| "The latest run says cancelled, the deploy failed" | Watch the run for the commit you pushed (`--commit <sha>`). A cancelled older run is normal. |
-| "They said 'private', that's the go-ahead" | That answers one question. Confirm the go-ahead once. |
-| "I'll register the real Bazaar app now, the deploy needs it anyway" | Local mode: the real `apps_create` waits for the yes, like the repo. |
+| "I'll register the live address first, then publish" | Publish first, then register the address surge actually used. A failed build or a taken name must not leave the app pointing elsewhere. |
+| "`cp dist/index.html dist/200.html && …`" | Commands one at a time; make `200.html` with Read and Write, and only if the app has its own paths. |
+| "I'll register the real Bazaar app now, the deploy needs it anyway" | Local mode: the real `apps_create` waits for the yes, like publishing. |
 | "The `local-…` id works, put it in `appId`" | That id exists only on this computer. `appId` gets the real id from the real `apps_create`. |
 | "The test people will be on the live site" | Test people and data stay on the test copy. Say so; real people join by invite. |
+| "Moving hosts loses their data" | The data is in Bazaar. People log in again once at the new address. |

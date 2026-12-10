@@ -30,7 +30,7 @@ Look at the folder (`ls`; read `bazaar.json` if present).
    - `unknown (node too old for local testing)` → `cloud`, without asking; say in one line that testing on this computer needs a newer Node.js, so it'll use their real Bazaar account.
 4. `unknown` for any other reason, or no such line at all: ask once, and make it the only question in that reply: "Are you running this on your own computer, so links like localhost open in your browser?" Then stop and wait. Yes → `local`; no or not sure → `cloud`.
 
-Record it right away, so no stage asks again: if `bazaar.json` has no `devMode`, write it in (keep the other keys); if there's no `bazaar.json` yet, create `{ "appId": "", "devPort": 5173, "pagesUrl": "", "devMode": "<mode>" }`.
+Record it right away, so no stage asks again: if `bazaar.json` has no `devMode`, write it in (keep the other keys); if there's no `bazaar.json` yet, create `{ "appId": "", "devPort": 5173, "siteUrl": "", "devMode": "<mode>" }`.
 
 When `local` was just decided (not read from `bazaar.json`), tell the user in one line that they'll try the app on a test copy on their own computer first, and that no Bazaar account is needed until it goes online, and add: "(If this isn't the computer your browser is on, tell me and I'll use your real account instead.)"
 
@@ -63,8 +63,8 @@ Otherwise go by the project state. **Built** means `bazaar.json` has `"built": t
 | Not built, `docs/design/wireframes/`, no `docs/design/mockups/look-*.html` | `bazaar-design`: agree the content, then looks (don't redraw the wireframes) |
 | Not built, `docs/design/mockups/look-*.html`, no `docs/design/style.md` | `bazaar-design`: pick a look |
 | Not built | `bazaar-build` |
-| Built, `pagesUrl` empty | `bazaar-deploy`, or `bazaar-build` to keep changing it |
-| Built, `pagesUrl` set (deployed) | ask what they want: change it (`bazaar-build`), fix it (`bazaar-debug`), manage data (`bazaar-console`) |
+| Built, `siteUrl` and `pagesUrl` empty | `bazaar-deploy`, or `bazaar-build` to keep changing it |
+| Built, `siteUrl` or `pagesUrl` set (deployed) | ask what they want: change it (`bazaar-build`), fix it (`bazaar-debug`), manage data (`bazaar-console`) |
 
 ## 5. Hand off
 
@@ -75,7 +75,7 @@ Say in one line which stage you're starting and why, and pass on the dev mode. T
 - Act only as the signed-in user, on apps `apps_list` returns. Never imply you can see other people's private data.
 - Static apps only: no backend. Share only through Bazaar permissions, share links, groups, or team and org data.
 - Summarize every grant or share link you create in plain words.
-- Get a yes before anything public: creating a GitHub repo, pushing, turning on Pages.
+- Get a yes before anything public: publishing the site, creating a GitHub repo, pushing, turning on Pages.
 - Tokens go only through the `bazaar_connect` page, never the chat.
 - Cloud sessions are best-effort; v1 targets the Claude desktop app and Claude Code on the user's own computer.
 

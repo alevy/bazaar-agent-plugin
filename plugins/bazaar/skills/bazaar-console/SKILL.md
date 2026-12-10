@@ -18,7 +18,7 @@ Pick per request:
 - **Live** otherwise.
 
 On the test copy:
-1. Call the test copy's `dev_start` first (with no people). If it's running, it just lists the test people; if not, it starts it, empty. Use its test app id (`local-…`), never `bazaar.json` `appId`.
+1. Call the test copy's `dev_start` first (without a people list). If it's running, it just lists the test people; if not, it starts it, empty. Use its test app id (`local-…`), never `bazaar.json` `appId`.
 2. **Act as the right person** with `dev_as` before any data call: the person the user names ("as Dana", "a dinner hosted by Dana" → Dana), otherwise "you". The user's own records are "you".
 3. Use only the test copy's tools for everything, including looking. Never call a live tool to learn field names: read them from the test copy, or from the app's code (`src/`) if the test copy is empty.
 4. A person who isn't a test person yet: add them with `dev_people_add` first.

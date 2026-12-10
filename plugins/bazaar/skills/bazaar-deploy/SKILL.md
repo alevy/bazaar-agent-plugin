@@ -52,7 +52,7 @@ Two kinds of Bazaar tools are loaded: the real one (`mcp__plugin_bazaar_bazaar__
 - **After the yes**, section 2's step 2 becomes:
   1. Real `apps_create` with the app's name, `url: "<Pages URL>"` and `redirectUris: ["<Pages URL>", "http://localhost:<devPort>"]`.
   2. Write the real id it returns to `bazaar.json` `appId`. Never write a `local-…` id there. Leave `devMode: "local"` and `.env.development.local` as they are, so the test copy keeps working.
-  3. Owner-operated: in `src/config.ts`, set `export const OWNER_ID = import.meta.env.VITE_OWNER_ID || "<real user id>";` (create the file if needed and make the code import `OWNER_ID` from it). The test copy keeps its test owner; the live site uses the real one.
+  3. Owner-operated: in `src/config.ts`, set `export const OWNER_ID: string = import.meta.env.VITE_OWNER_ID || "<real user id>";` (create the file if needed and make the code import `OWNER_ID` from it). The test copy keeps its test owner; the live site uses the real one.
   4. Check `git status --short` never lists `.env.development.local` or `.bazaar-dev/`; if it does, add them to `.gitignore`.
 - **In the hand-over** (section 2, step 8), repeat in a line that the live app starts empty and that people join by invite. Owner-operated: offer to redo the owner's setup on the live app (groups, grants, starting data) with the console tools, after a yes.
 

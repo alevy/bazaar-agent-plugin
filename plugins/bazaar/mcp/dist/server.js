@@ -34060,6 +34060,20 @@ var PastedTokenProvider = class {
     const url3 = await this.beginCapture();
     return last && !last.ok ? { status: "failed", message: last.message, url: url3 } : { status: "pending", url: url3, started: true };
   }
+  async waitForConnect(ms) {
+    const pending = this.pending;
+    if (!pending) return this.startConnect();
+    let timer;
+    const timedOut = new Promise((res) => timer = setTimeout(() => res("timeout"), ms));
+    try {
+      const r = await Promise.race([pending.done.then(() => "done"), timedOut]);
+      if (r === "done") return this.startConnect();
+    } finally {
+      clearTimeout(timer);
+    }
+    if (pending.checking) return { status: "checking" };
+    return { status: "pending", url: await pending.ready, started: false };
+  }
   pendingConnectUrl() {
     return this.pending?.url;
   }
@@ -45901,12 +45915,17 @@ var register = (server2, { auth }) => {
   server2.registerTool(
     "bazaar_connect",
     {
-      description: "Connects to the user's Bazaar account in two steps. The first call opens a local browser page where the user pastes their Bazaar token (so the token never goes through the chat) and returns right away with the page's URL; show the user that URL. Never ask the user to paste a token into the conversation. When the user says they are done, call bazaar_connect again: it says whether the connection succeeded, is still waiting, or failed (in which case it opens a new page). Use this first, or whenever another Bazaar tool says the connection is missing or expired.",
-      inputSchema: {},
+      description: "Connects to the user's Bazaar account in two steps. The first call opens a local browser page where the user pastes their Bazaar token (so the token never goes through the chat) and returns right away with the page's URL; show the user that URL. Never ask the user to paste a token into the conversation. When the user says they are done, call bazaar_connect again: it says whether the connection succeeded, is still waiting, or failed (in which case it opens a new page). Call once without waitSeconds to get the link, show the link to the user in your reply, then call again with waitSeconds: 120 so you notice the paste automatically. Use this first, or whenever another Bazaar tool says the connection is missing or expired.",
+      inputSchema: {
+        waitSeconds: external_exports.number().int().min(0).max(120).default(0).describe("Seconds to wait for the token to be pasted before returning (0 = return at once)")
+      },
       annotations: { title: "Connect to Bazaar", readOnlyHint: false, destructiveHint: false, idempotentHint: false }
     },
-    safe(async () => {
-      const s = await auth.startConnect();
+    safe(async ({ waitSeconds }) => {
+      let s = await auth.startConnect();
+      if (waitSeconds > 0 && (s.status === "pending" || s.status === "checking")) {
+        s = await auth.waitForConnect(waitSeconds * 1e3);
+      }
       switch (s.status) {
         case "checking":
           return text("Got the token \u2014 checking it with Bazaar; ask me again in a moment.");

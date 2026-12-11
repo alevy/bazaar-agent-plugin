@@ -114,3 +114,7 @@ Other checks:
 - `node plugins/bazaar/evals/check-references.mjs <bazaar-source>/sdk/src`: checks that every SDK call named in the skills' reference files exists in the SDK.
 
 Prerequisites: `npm install` and `npm run build` in `plugins/bazaar/mcp`, a logged-in `claude` CLI, and `node`, `npm`, `npx` and `git` installed outside your home directory (the eval sandbox can't read it).
+
+## For Bazaar maintainers
+
+[docs/bazaar-integration.md](docs/bazaar-integration.md) is a brief for a Claude session in the Bazaar monorepo: how to move this plugin there, and the server pieces that replace its stopgap login (a scoped developer token and browser login, then a hosted `/mcp` endpoint).

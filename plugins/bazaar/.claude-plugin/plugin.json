@@ -1,5 +1,5 @@
 {
   "name": "bazaar",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Build and manage Bazaar (bzr.dev) apps, data and sharing with Claude."
 }

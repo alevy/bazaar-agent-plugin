@@ -33868,6 +33868,15 @@ function jwtExpiryMs(token) {
     return void 0;
   }
 }
+function use(used, limit) {
+  if (typeof used !== "number" || limit !== null && typeof limit !== "number") return void 0;
+  return { used, limit };
+}
+function storageOf(u) {
+  const own2 = use(u.dbStorageUsedBytes, u.dbStorageLimitBytes);
+  const apps = use(u.appDbStorageUsedBytes, u.appDbStorageLimitBytes);
+  return own2 || apps ? { ...own2 ? { own: own2 } : {}, ...apps ? { apps } : {} } : void 0;
+}
 var DashboardClient = class {
   constructor(baseUrl, token) {
     this.baseUrl = baseUrl;
@@ -33896,7 +33905,8 @@ var DashboardClient = class {
       id: user.id,
       name: user.name || user.handle || "",
       email: user.email,
-      orgs: (orgs ?? []).map((o) => ({ id: o.id, name: o.name ?? "" }))
+      orgs: (orgs ?? []).map((o) => ({ id: o.id, name: o.name ?? "" })),
+      storage: storageOf(user)
     };
   }
   async listApps() {
@@ -46568,7 +46578,7 @@ var register = (server, { auth }) => {
   server.registerTool(
     "bazaar_whoami",
     {
-      description: "Shows the connected Bazaar user's name, id and organizations. Use it to check who is connected or to find an organization id.",
+      description: "Shows the connected Bazaar user's name, id and organizations, and their storage: their own data, and app databases (data that belongs to an app rather than a person). Use it to check who is connected, to find an organization id, or to check storage limits. Usage is as Bazaar last recorded it, which can lag.",
       inputSchema: {},
       annotations: { title: "Who am I", readOnlyHint: true }
     },
@@ -46584,12 +46594,31 @@ var register = (server, { auth }) => {
         throw e;
       }
       const orgs = me.orgs.length ? me.orgs.map((o) => `${o.name} (${o.id})`).join(", ") : "none";
-      return text(`Name: ${me.name || "(none)"}
-Id: ${me.id}
-Organizations: ${orgs}`);
+      const lines = [`Name: ${me.name || "(none)"}`, `Id: ${me.id}`, `Organizations: ${orgs}`];
+      return text([...lines, ...storageLines(me.storage)].join("\n"));
     })
   );
 };
+function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = n / 1024;
+  let i = 0;
+  for (; v >= 1024 && i < units.length - 1; i++) v /= 1024;
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+function describeUse(u) {
+  return u.limit === null ? `${formatBytes(u.used)} used, no limit` : `${formatBytes(u.used)} used of ${formatBytes(u.limit)}`;
+}
+function storageLines(st) {
+  const out = [];
+  if (st?.own) out.push(`Storage, own data: ${describeUse(st.own)}`);
+  if (st?.apps) {
+    const note = st.apps.limit === 0 ? " (no allowance: writes to an app database of an app you own personally are refused)" : "";
+    out.push(`Storage, app databases: ${describeUse(st.apps)}${note}`);
+  }
+  return out;
+}
 
 // src/tools/apps.ts
 var view = (a) => ({ id: a.id, name: a.name, url: a.url, redirectUris: a.redirectUris, owner: { id: a.ownerId, type: a.ownerType } });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Me } from "../bazaar-client/types.js";
 import { BazaarToolError } from "../errors.js";
 import { safe, text, type ToolModule } from "./format.js";
 
@@ -54,7 +55,8 @@ export const register: ToolModule = (server, { auth }) => {
   server.registerTool(
     "bazaar_whoami",
     {
-      description: "Shows the connected Bazaar user's name, id and organizations. Use it to check who is connected or to find an organization id.",
+      description:
+        "Shows the connected Bazaar user's name, id and organizations, and their storage: their own data, and app databases (data that belongs to an app rather than a person). Use it to check who is connected, to find an organization id, or to check storage limits. Usage is as Bazaar last recorded it, which can lag.",
       inputSchema: {},
       annotations: { title: "Who am I", readOnlyHint: true },
     },
@@ -70,7 +72,31 @@ export const register: ToolModule = (server, { auth }) => {
         throw e;
       }
       const orgs = me.orgs.length ? me.orgs.map((o) => `${o.name} (${o.id})`).join(", ") : "none";
-      return text(`Name: ${me.name || "(none)"}\nId: ${me.id}\nOrganizations: ${orgs}`);
+      const lines = [`Name: ${me.name || "(none)"}`, `Id: ${me.id}`, `Organizations: ${orgs}`];
+      return text([...lines, ...storageLines(me.storage)].join("\n"));
     }),
   );
 };
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = n / 1024;
+  let i = 0;
+  for (; v >= 1024 && i < units.length - 1; i++) v /= 1024;
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+
+export function describeUse(u: { used: number; limit: number | null }): string {
+  return u.limit === null ? `${formatBytes(u.used)} used, no limit` : `${formatBytes(u.used)} used of ${formatBytes(u.limit)}`;
+}
+
+export function storageLines(st: Me["storage"]): string[] {
+  const out: string[] = [];
+  if (st?.own) out.push(`Storage, own data: ${describeUse(st.own)}`);
+  if (st?.apps) {
+    const note = st.apps.limit === 0 ? " (no allowance: writes to an app database of an app you own personally are refused)" : "";
+    out.push(`Storage, app databases: ${describeUse(st.apps)}${note}`);
+  }
+  return out;
+}

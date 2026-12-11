@@ -12,7 +12,11 @@ export type Me = {
   name: string;
   email?: string;
   orgs: { id: string; name: string }[];
+  /** Storage as Bazaar last recorded it. `limit` null: no limit. Absent when the server doesn't report it. */
+  storage?: { own?: StorageUse; apps?: StorageUse };
 };
+
+export type StorageUse = { used: number; limit: number | null };
 
 /** Filter in the Bazaar SDK's filter syntax, passed through to the server. */
 export type Filter = Record<string, unknown>;

@@ -6,10 +6,11 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthProvider } from "../src/auth/provider.js";
 import { PastedTokenProvider } from "../src/auth/pasted-token.js";
-import { DashboardClient } from "../src/bazaar-client/dashboard.js";
+import { DashboardClient, storageOf } from "../src/bazaar-client/dashboard.js";
 import { loadCredentials, saveCredentials } from "../src/credentials.js";
 import { BazaarToolError } from "../src/errors.js";
 import { buildServer } from "../src/server.js";
+import { describeUse, formatBytes, storageLines } from "../src/tools/account.js";
 import { withData } from "../src/tools/format.js";
 import { startMockBazaar, type MockBazaar } from "./mock-bazaar.js";
 
@@ -224,7 +225,10 @@ describe("tools", () => {
   it("connects, whoami, create, list, update, delete", async () => {
     const { call, provider } = await setup();
     await provider.connectWithToken(token);
-    expect((await call("bazaar_whoami")).text).toContain("Id:");
+    const who = (await call("bazaar_whoami")).text;
+    expect(who).toContain("Id:");
+    expect(who).toMatch(/^Storage, own data: \d+(\.\d)? (B|KB|MB|GB|TB) used, no limit$/m);
+    expect(who).toMatch(/^Storage, app databases: .* used, no limit$/m);
 
     const created = await call("apps_create", { name: "T7", url: "http://localhost:5100/" });
     expect(created.isError).toBe(false);
@@ -392,5 +396,25 @@ describe("withData", () => {
     invalidate.mockClear();
     await expect(withData({ auth }, "a", async () => { throw new BazaarToolError("no_permission"); })).rejects.toMatchObject({ kind: "no_permission" });
     expect(invalidate).not.toHaveBeenCalled();
+  });
+});
+
+describe("storage formatting", () => {
+  it("formats bytes and limits", () => {
+    expect(formatBytes(0)).toBe("0 B");
+    expect(formatBytes(1536)).toBe("1.5 KB");
+    expect(formatBytes(50 * 1024 * 1024)).toBe("50 MB");
+    expect(describeUse({ used: 0, limit: 0 })).toBe("0 B used of 0 B");
+    expect(describeUse({ used: 2048, limit: null })).toBe("2.0 KB used, no limit");
+  });
+
+  it("reads the user's storage fields and flags a zero app allowance", () => {
+    const st = storageOf({ id: "u", dbStorageUsedBytes: 10, dbStorageLimitBytes: 1024, appDbStorageUsedBytes: 0, appDbStorageLimitBytes: 0 });
+    expect(st).toEqual({ own: { used: 10, limit: 1024 }, apps: { used: 0, limit: 0 } });
+    const lines = storageLines(st);
+    expect(lines[0]).toBe("Storage, own data: 10 B used of 1.0 KB");
+    expect(lines[1]).toMatch(/^Storage, app databases: 0 B used of 0 B \(no allowance: writes .* are refused\)$/);
+    expect(storageOf({ id: "u" })).toBeUndefined();
+    expect(storageLines(storageOf({ id: "u", appDbStorageUsedBytes: 5, appDbStorageLimitBytes: null }))).toEqual(["Storage, app databases: 5 B used, no limit"]);
   });
 });

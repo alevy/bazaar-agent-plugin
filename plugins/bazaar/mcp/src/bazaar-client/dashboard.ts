@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { BazaarToolError } from "../errors.js";
 import { request, throwIfErrorBody } from "./http.js";
 import { pkce } from "./pkce.js";
-import type { App, Me } from "./types.js";
+import type { App, Me, StorageUse } from "./types.js";
 
 type RawApp = Partial<App> & { id: string };
 
@@ -29,16 +29,38 @@ function jwtExpiryMs(token: string): number | undefined {
   }
 }
 
+type RawUser = {
+  id: string;
+  name?: string;
+  handle?: string;
+  email?: string;
+  dbStorageUsedBytes?: number;
+  dbStorageLimitBytes?: number | null;
+  appDbStorageUsedBytes?: number;
+  appDbStorageLimitBytes?: number | null;
+};
+
+function use(used: unknown, limit: unknown): StorageUse | undefined {
+  if (typeof used !== "number" || (limit !== null && typeof limit !== "number")) return undefined;
+  return { used, limit: limit as number | null };
+}
+
+export function storageOf(u: RawUser): Me["storage"] {
+  const own = use(u.dbStorageUsedBytes, u.dbStorageLimitBytes);
+  const apps = use(u.appDbStorageUsedBytes, u.appDbStorageLimitBytes);
+  return own || apps ? { ...(own ? { own } : {}), ...(apps ? { apps } : {}) } : undefined;
+}
+
 export class DashboardClient {
   constructor(
     private baseUrl: string,
     private token: string,
   ) {}
 
-  private userPromise?: Promise<{ id: string; name?: string; handle?: string; email?: string }>;
+  private userPromise?: Promise<RawUser>;
 
   private user() {
-    this.userPromise ??= this.req<{ id: string; name?: string; handle?: string; email?: string }>("GET", "/api/v1/users");
+    this.userPromise ??= this.req<RawUser>("GET", "/api/v1/users");
     this.userPromise.catch(() => {
       this.userPromise = undefined;
     });
@@ -63,6 +85,7 @@ export class DashboardClient {
       name: user.name || user.handle || "",
       email: user.email,
       orgs: (orgs ?? []).map((o) => ({ id: o.id, name: o.name ?? "" })),
+      storage: storageOf(user),
     };
   }
 

@@ -111,6 +111,32 @@ describe("data tools", () => {
     expect((await call("collection_delete", { appId, collection: c })).isError).toBe(true);
   });
 
+  it("collection_drop reports what would be lost, then removes the collection only with confirm", async () => {
+    const c = col();
+    const other = col();
+    await call("collection_insert_many", { appId, collection: c, docs: mk(3) });
+    await call("collection_insert_many", { appId, collection: other, docs: mk(1) });
+    await call("permissions_grant", { appId, collection: c, granteeType: "any", types: ["read"] });
+    await call("permissions_grant", { appId, collection: other, granteeType: "any", types: ["read"] });
+    await call("links_create", { appId, collection: c, types: ["read"] });
+    const dry = await call("collection_drop", { appId, collection: c });
+    expect(dry.isError).toBe(false);
+    expect(dry.text).toContain("3 documents, 1 grant and 1 share link");
+    expect(dry.text).toContain("Nothing was changed");
+    expect(JSON.parse((await call("collections_list", { appId })).text)).toContain(c);
+
+    const real = await call("collection_drop", { appId, collection: c, confirm: true });
+    expect(real.text).toContain(`Removed collection \`${c}\``);
+    const left = JSON.parse((await call("collections_list", { appId })).text);
+    expect(left).not.toContain(c);
+    expect(left).toContain(other);
+    expect((await query(other)).returned).toBe(1);
+
+    const missing = await call("collection_drop", { appId, collection: c, confirm: true });
+    expect(missing.isError).toBe(true);
+    expect(missing.text).toContain("no collection");
+  });
+
   it("exports CSV and JSON without echoing data; refuses the config dir", async () => {
     const c = col();
     await call("collection_insert_many", { appId, collection: c, docs: [...mk(119), { id: "q", note: 'he said "hi", ok' }] });

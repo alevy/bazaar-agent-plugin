@@ -46387,9 +46387,9 @@ var DataClient = class _DataClient {
     if (filter3 !== void 0) payload.filter = filter3;
     await this.call("v1:collection:deleteAll", payload, ownerId2);
   }
-  async permissionsList(o = {}) {
+  async permissionsList(o = {}, ownerId2) {
     const query = o.collectionName ? { collectionName: o.collectionName } : {};
-    return (await this.call("v1:permissions:list", { query })).data ?? [];
+    return (await this.call("v1:permissions:list", { query }, ownerId2)).data ?? [];
   }
   async permissionsCreate(p, notify) {
     const permission = { collectionName: p.collectionName, granteeType: p.granteeType, types: p.types };
@@ -46412,8 +46412,8 @@ var DataClient = class _DataClient {
   toLink(l) {
     return { ...l, url: this.dataUri + LINK_PATH + l.id };
   }
-  async linksList() {
-    return ((await this.call("v1:links:list", {})).data ?? []).map((l) => this.toLink(l));
+  async linksList(ownerId2) {
+    return ((await this.call("v1:links:list", {}, ownerId2)).data ?? []).map((l) => this.toLink(l));
   }
   async linksCreate(t, description, limit) {
     const payload = { permission: t };
@@ -46861,6 +46861,36 @@ var register3 = (server, ctx) => {
         if (!a.confirm) return `Would delete ${plural2(count, "document")} from \`${a.collection}\` matching the filter. Nothing was changed. Call again with confirm: true to delete.`;
         await d.deleteAll(a.collection, a.filter, a.ownerId);
         return `Deleted ${plural2(count, "document")} from \`${a.collection}\` matching the filter.`;
+      });
+      return text(out);
+    })
+  );
+  server.registerTool(
+    "collection_drop",
+    {
+      description: "Removes a whole collection: every document in it and every grant and share link on it. Cannot be undone. Without confirm: true it only reports what would be lost (documents, grants, share links) and changes nothing; tell the user that, and ask, before passing confirm: true. To empty a collection but keep its sharing, use collection_delete instead.",
+      inputSchema: { appId, ownerId, collection, confirm: external_exports.boolean().optional() },
+      annotations: { title: "Drop collection", readOnlyHint: false, destructiveHint: true }
+    },
+    safe(async (a) => {
+      const out = await withData(ctx, a.appId, async (d) => {
+        if (!(await d.collectionsList(a.ownerId)).includes(a.collection)) {
+          throw new BazaarToolError("not_found", `There is no collection \`${a.collection}\` in this app's data.`);
+        }
+        let docs = 0;
+        for (let off = 0; ; off += PAGE) {
+          const got = (await page(d, a.collection, void 0, off, PAGE, a.ownerId, { id: "asc" })).length;
+          docs += got;
+          if (got < PAGE) break;
+        }
+        const grants = (await d.permissionsList({ collectionName: a.collection }, a.ownerId)).filter((p) => p.collectionName === a.collection).length;
+        const links = (await d.linksList(a.ownerId)).filter((l) => l.permission.collectionName === a.collection).length;
+        const what = `${plural2(docs, "document")}, ${plural2(grants, "grant")} and ${plural2(links, "share link")}`;
+        if (!a.confirm) {
+          return `Would remove collection \`${a.collection}\` with ${what}. Anyone it was shared with loses access. Nothing was changed. Call again with confirm: true to drop it.`;
+        }
+        await d.collectionsDrop(a.collection, a.ownerId);
+        return `Removed collection \`${a.collection}\` (${what}).`;
       });
       return text(out);
     })

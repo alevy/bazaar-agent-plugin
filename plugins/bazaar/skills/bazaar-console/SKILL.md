@@ -69,7 +69,7 @@ Every grant and link you create is **summarized back in plain words** by quoting
 
 ## Destructive actions (delete, revoke, remove)
 
-For `collection_delete`, `permissions_revoke`, `links_delete`, `groups_remove_member`, `apps_delete`, and any other tool that offers `confirm`, always this order:
+For `collection_delete`, `collection_drop`, `permissions_revoke`, `links_delete`, `groups_remove_member`, `apps_delete`, and any other tool that offers `confirm`, always this order:
 
 1. **Dry run:** call the tool **without `confirm`**. It changes nothing and reports what would happen.
 2. **Show the user** the count or the item, plus: the rule you used in plain words (the cutoff or filter), two or three examples of what would go (names, not ids), and that it can't be undone. For a big delete, offer to export a backup first.
@@ -78,6 +78,8 @@ For `collection_delete`, `permissions_revoke`, `links_delete`, `groups_remove_me
 5. Report what was done ("Deleted 5 RSVPs").
 
 Never pass `confirm: true` on the first call, even when the user said "just do it".
+
+**Emptying vs. removing a collection.** `collection_delete` removes documents and keeps the collection and its sharing. `collection_drop` removes the whole collection, **including every grant and share link on it**, so people it was shared with lose access. Use `collection_drop` only when the user wants the collection itself gone (a leftover test collection, one the app no longer uses); its dry run reports the documents, grants and share links that would go, so say all three. If the app's code still uses that collection, it comes back empty the next time someone opens the app: check `src/` and say so.
 
 ## Requests that can't be done
 

@@ -9,14 +9,14 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 const EXPECTED = [
   "apps_create", "apps_delete", "apps_get", "apps_list", "apps_update", "bazaar_connect", "bazaar_whoami",
-  "collection_delete", "collection_export", "collection_get", "collection_insert_many", "collection_query",
+  "collection_delete", "collection_drop", "collection_export", "collection_get", "collection_insert_many", "collection_query",
   "collection_update", "collections_list",
   "granted_list", "groups_add_member", "groups_create", "groups_list", "groups_remove_member", "links_create", "links_delete",
   "links_list", "permissions_grant", "permissions_list", "permissions_revoke",
 ];
 
 const DEV_EXPECTED = [
-  "bazaar_whoami", "collection_delete", "collection_export", "collection_get", "collection_insert_many",
+  "bazaar_whoami", "collection_delete", "collection_drop", "collection_export", "collection_get", "collection_insert_many",
   "collection_query", "collection_update", "collections_list", "dev_as", "dev_people_add", "dev_start", "dev_stop",
   "granted_list", "groups_add_member", "groups_create", "groups_list", "groups_remove_member", "links_create",
   "links_delete", "links_list", "permissions_grant", "permissions_list", "permissions_revoke",

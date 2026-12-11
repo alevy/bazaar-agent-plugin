@@ -142,9 +142,9 @@ export class DataClient {
     await this.call("v1:collection:deleteAll", payload, ownerId);
   }
 
-  async permissionsList(o: { collectionName?: string } = {}): Promise<Permission[]> {
+  async permissionsList(o: { collectionName?: string } = {}, ownerId?: string): Promise<Permission[]> {
     const query = o.collectionName ? { collectionName: o.collectionName } : {};
-    return (await this.call("v1:permissions:list", { query })).data ?? [];
+    return (await this.call("v1:permissions:list", { query }, ownerId)).data ?? [];
   }
 
   async permissionsCreate(
@@ -174,8 +174,8 @@ export class DataClient {
     return { ...l, url: this.dataUri + LINK_PATH + l.id };
   }
 
-  async linksList(): Promise<Link[]> {
-    return ((await this.call("v1:links:list", {})).data ?? []).map((l: Omit<Link, "url">) => this.toLink(l));
+  async linksList(ownerId?: string): Promise<Link[]> {
+    return ((await this.call("v1:links:list", {}, ownerId)).data ?? []).map((l: Omit<Link, "url">) => this.toLink(l));
   }
 
   async linksCreate(

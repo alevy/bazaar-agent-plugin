@@ -217,6 +217,38 @@ export const register: ToolModule = (server, ctx) => {
   );
 
   server.registerTool(
+    "collection_drop",
+    {
+      description:
+        "Removes a whole collection: every document in it and every grant and share link on it. Cannot be undone. Without confirm: true it only reports what would be lost (documents, grants, share links) and changes nothing; tell the user that, and ask, before passing confirm: true. To empty a collection but keep its sharing, use collection_delete instead.",
+      inputSchema: { appId, ownerId, collection, confirm: z.boolean().optional() },
+      annotations: { title: "Drop collection", readOnlyHint: false, destructiveHint: true },
+    },
+    safe(async (a) => {
+      const out = await withData(ctx, a.appId, async (d) => {
+        if (!(await d.collectionsList(a.ownerId)).includes(a.collection)) {
+          throw new BazaarToolError("not_found", `There is no collection \`${a.collection}\` in this app's data.`);
+        }
+        let docs = 0;
+        for (let off = 0; ; off += PAGE) {
+          const got = (await page(d, a.collection, undefined, off, PAGE, a.ownerId, { id: "asc" })).length;
+          docs += got;
+          if (got < PAGE) break;
+        }
+        const grants = (await d.permissionsList({ collectionName: a.collection }, a.ownerId)).filter((p) => p.collectionName === a.collection).length;
+        const links = (await d.linksList(a.ownerId)).filter((l) => l.permission.collectionName === a.collection).length;
+        const what = `${plural(docs, "document")}, ${plural(grants, "grant")} and ${plural(links, "share link")}`;
+        if (!a.confirm) {
+          return `Would remove collection \`${a.collection}\` with ${what}. Anyone it was shared with loses access. Nothing was changed. Call again with confirm: true to drop it.`;
+        }
+        await d.collectionsDrop(a.collection, a.ownerId);
+        return `Removed collection \`${a.collection}\` (${what}).`;
+      });
+      return text(out);
+    }),
+  );
+
+  server.registerTool(
     "collection_export",
     {
       description:

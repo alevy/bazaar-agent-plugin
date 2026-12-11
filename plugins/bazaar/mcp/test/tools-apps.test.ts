@@ -59,13 +59,13 @@ async function setup(startCapture = page().startCapture) {
 }
 
 describe("tools", () => {
-  it("lists exactly the 25 tools with annotations", async () => {
+  it("lists exactly the 26 tools with annotations", async () => {
     const { client } = await setup();
     const tools = (await client.listTools()).tools;
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
         "apps_create", "apps_delete", "apps_get", "apps_list", "apps_update", "bazaar_connect", "bazaar_whoami",
-        "collection_delete", "collection_export", "collection_get", "collection_insert_many", "collection_query",
+        "collection_delete", "collection_drop", "collection_export", "collection_get", "collection_insert_many", "collection_query",
         "collection_update", "collections_list",
         "granted_list", "groups_add_member", "groups_create", "groups_list", "groups_remove_member", "links_create", "links_delete",
         "links_list", "permissions_grant", "permissions_list", "permissions_revoke",
@@ -79,6 +79,7 @@ describe("tools", () => {
     expect(by.collection_export?.destructiveHint).toBe(true);
     expect(by.apps_update?.destructiveHint).toBe(true);
     expect(by.collection_delete?.destructiveHint).toBe(true);
+    expect(by.collection_drop?.destructiveHint).toBe(true);
     for (const n of ["permissions_list", "links_list", "granted_list", "groups_list"]) expect(by[n]?.readOnlyHint).toBe(true);
     for (const n of ["permissions_revoke", "links_delete", "groups_remove_member"]) expect(by[n]?.destructiveHint).toBe(true);
     for (const n of ["collection_insert_many", "collection_update"]) expect(by[n]?.readOnlyHint).toBe(false);
@@ -262,6 +263,7 @@ describe("every connected tool without a usable connection", () => {
     ["collection_insert_many", { ...A, collection: "c", docs: [{ a: 1 }] }],
     ["collection_update", { ...A, collection: "c", id: "1", patch: { a: 2 } }],
     ["collection_delete", { ...A, collection: "c", ids: ["1"], confirm: true }],
+    ["collection_drop", { ...A, collection: "c", confirm: true }],
     ["collection_export", { ...A, collection: "c", format: "json", path: "/tmp/bazaar-never-written.json" }],
     ["permissions_list", A],
     ["permissions_grant", { ...A, collection: "c", granteeType: "any", types: ["read"] }],

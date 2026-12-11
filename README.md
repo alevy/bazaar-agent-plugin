@@ -117,4 +117,4 @@ Prerequisites: `npm install` and `npm run build` in `plugins/bazaar/mcp`, a logg
 
 ## For Bazaar maintainers
 
-[docs/bazaar-integration.md](docs/bazaar-integration.md) is a brief for a Claude session in the Bazaar monorepo: how to move this plugin there, and the server pieces that replace its stopgap login (a scoped developer token and browser login, then a hosted `/mcp` endpoint).
+[docs/bazaar-integration.md](docs/bazaar-integration.md) is a brief for a Claude session in the Bazaar monorepo: how to move this plugin there, and the server pieces that replace its stopgap login (a scoped developer token, Bazaar login and consent for MCP clients, and a hosted `/mcp` endpoint).

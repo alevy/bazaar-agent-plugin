@@ -49,11 +49,13 @@ The dev port is `bazaar.json` `devPort` (5173 when missing). Every address below
 
 **Local mode: start the test copy.** Never call `apps_create` (or any real `bazaar` tool) here; the real app is created at deploy.
 - Call `dev_start` with `people` named after the brief's roles besides the user, two or three of them, e.g. `["Dana (founder)", "Sam", "Priya"]`. The user is always added first as "you", the test app's owner. It writes `.env.development.local` (the test app id `local-<folder>`, the test copy's address, the owner's test id) and gitignores it with `.bazaar-dev/`. Never copy the `local-…` id into `bazaar.json` or the source.
+- **Older projects:** if `src/bazaar.ts` has the line `u.hostname = pageHost;`, replace it with the template's `u.hostname = …` line. Otherwise everyone but "you" gets "Site not found" when logging in on the test copy.
 - Say in one line: this is a test copy on their computer, with pretend people; nothing touches their real Bazaar account, and the test data lasts until the test copy restarts (at the latest, when this session ends).
 - If `dev_start` says local testing isn't available here (for example, Node.js too old), write `"devMode": "cloud"` into `bazaar.json`, say so in one line, and follow the cloud steps instead.
 
 **Cloud mode: register the app with Bazaar.** If `bazaar.json` has an empty `appId`:
 - Call `apps_create` with `name` = the brief's app name (its title without ": brief"), `url` = `http://localhost:<devPort>`, `redirectUris` = `["http://localhost:<devPort>"]`.
+- Always pass both; without a `url` the tool may register an address that doesn't work. Ignore the `siteUrl` in its answer: publishing gives the real one.
 - Write the returned id into `bazaar.json` as `appId`, together with `"built": false` (keep the other keys); section 5 sets it to `true` after the first build that passes.
 - Tell the user in one line: the app is registered under their Bazaar account; for now it only accepts logins from their own computer, and publishing adds the real address later.
 
@@ -117,9 +119,9 @@ If the command is refused or fails, don't retry in other ways: say in one plain 
 - Dana (founder): http://dana.localhost:5173/ (log in as dana@example.com)
 - Sam: http://sam.localhost:5173/ (log in as sam@example.com)
 
-Each address keeps its own login (the app talks to the test copy under the same name, e.g. dana.localhost), so several people can be logged in side by side in one browser. The test login page only asks for an email. Safari doesn't reliably open `*.localhost` addresses: use Chrome or Firefox for them, or in Safari use http://localhost:<port>/ and http://127.0.0.1:<port>/, which keep separate logins, so two people at a time. Need more people? `dev_people_add`.
+Each address keeps its own login (the app logs in at the test copy under the person's name, e.g. dana.login.localhost), so several people can be logged in side by side in one browser. The test login page only asks for an email. Safari doesn't reliably open `*.localhost` addresses: use Chrome or Firefox for them, or in Safari use http://localhost:<port>/ and http://127.0.0.1:<port>/, which keep separate logins, so two people at a time. Need more people? `dev_people_add`.
 
-**Opening a share or invite link as someone else:** a link made at Dana's address starts with `dana.localhost`. To open it as Sam, change that name at the start of the address to `sam` (`http://sam.localhost:<test copy port>/l/…`), log in as Sam if asked, and if it then lands on "you"'s address (http://localhost:<port>/, the app's main address), switch to Sam's own (http://sam.localhost:<port>/). A link made at "you"'s address has no name at the start (`localhost:<test copy port>` or `127.0.0.1:<test copy port>`): put `sam.` in front of `localhost` (`http://sam.localhost:<test copy port>/l/…`), or replace `127.0.0.1` with `sam.localhost`. Tell the user this whenever a flow has a link.
+**Opening a share or invite link as someone else:** a link made at Dana's address starts with `dana.login.localhost`. To open it as Sam, change that name at the start of the address to `sam` (`http://sam.login.localhost:<test copy port>/l/…`), log in as Sam if asked, and if it then lands on "you"'s address (http://localhost:<port>/, the app's main address), switch to Sam's own (http://sam.localhost:<port>/). A link made at "you"'s address has no name at the start (`localhost:<test copy port>` or `127.0.0.1:<test copy port>`): replace `localhost` or `127.0.0.1` with `sam.login.localhost`. Tell the user this whenever a flow has a link.
 
 Then **always offer a scenario**, even if the dev server didn't start: "Want me to set up a starting point, e.g. Dana's table with Sam's household already invited and next Thursday's dinner planned?" On a yes, seed it with the test copy's tools: `dev_as("<person>")`, then the data, sharing and group tools as that person, writing exactly the collections, fields and grants the app's own code would, so the app shows it. Say who did what. It lasts until the test copy restarts.
 
@@ -145,7 +147,7 @@ In plain language, in this order:
 3. **How to try it:**
    - Local: the address list from section 6 (one per person, with their test email and the Safari note), how to open a share or invite link as another person (section 6), the scenario offer as a question (e.g. "Want me to set up Dana's table with Sam already invited?"), and what you checked in section 7 or the steps to try one flow as two people.
    - Cloud: open http://localhost:<port> and log in. To test sharing, use a **second Bazaar account in a private window** (or another browser): share from the first account and check it appears for the second under "Shared with me" (or, for an owner-operated app, that the second account can do what the brief says once added).
-4. **Next:** changes, or putting it online (`bazaar:bazaar-deploy`). In local mode, say that going online creates the real app then, and test people and test data don't come along.
+4. **Next:** changes, or putting it online on Bazaar's own hosting (`bazaar:bazaar-deploy`). In local mode, say that going online creates the real app then, and test people and test data don't come along.
 
 ## Common mistakes
 
@@ -154,7 +156,7 @@ In plain language, in this order:
 | `apps_create` or `bazaar_whoami` in local mode | `dev_start`; the real app comes at deploy |
 | The `local-…` test id in `bazaar.json` | It lives only in `.env.development.local` |
 | Telling local users to log in at one address | One address per person; each keeps its own login while the app uses `BAZAAR_URI` |
-| Opening Dana's invite link as Sam at `dana.localhost` | Change the name to `sam`, then Sam's own address |
+| Opening Dana's invite link as Sam at `dana.login.localhost` | Change the name to `sam`, then Sam's own address |
 | Addresses on 5173 when Vite moved to another port | The port Vite printed; `dev_start({ devPort })` |
 | "It works" after a fix, unchecked | Act out the flow as two people (section 7), or say you couldn't |
 | A Share button that only saves a name in your own collection | `bzr.permissions.create` (or the brief's mechanism), with Remove |

@@ -1,7 +1,3 @@
 node_modules/
-spike/.token
 *.log
-.superpowers/
-spike/.db/
-plugins/bazaar/evals/results/
-plugins/bazaar/evals/template-test/.browsers/
+.DS_Store

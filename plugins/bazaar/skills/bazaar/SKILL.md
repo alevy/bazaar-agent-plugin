@@ -36,10 +36,10 @@ When `local` was just decided (not read from `bazaar.json`), tell the user in on
 
 ## 3. Check the connection (cloud only)
 
-- `local`: **skip this step.** Don't call the real `bazaar` server's `bazaar_whoami` or `bazaar_connect` (the test copy, `bazaar-dev`, has its own `bazaar_whoami`; that one is fine but not needed here). Scope, design and build need no Bazaar connection; deploy checks it when the app goes online, and console or debug check it themselves when they need the live app.
+- `local`: **skip this step.** Don't call the real `bazaar` server's tools (the test copy, `bazaar-dev`, has its own `bazaar_whoami`; that one is fine but not needed here). Scope, design and build need no Bazaar connection; deploy checks it when the app goes online, and console or debug check it themselves when they need the live app.
 - `cloud`: call the real `bazaar` server's `bazaar_whoami` before any other Bazaar tool.
   - Connected: "You're connected to Bazaar as <name>." Go on.
-  - Not connected or expired: **REQUIRED SUB-SKILL:** `bazaar-connect`. When its waiting ends, continue to step 4 in the same reply even without a token: scope and design don't need one, and later stages check again. Don't end on "tell me when you've pasted it" alone. The message that ends your turn must still contain the full connect link (text between tool calls may reach the user only as a summary), followed by your first question for the next stage.
+  - Not connected or expired: **REQUIRED SUB-SKILL:** `bazaar-connect`. Once you've told the user how to connect, continue to step 4 in the same reply: scope and design don't need it, and later stages check again. Don't end on "tell me when you're connected" alone. The message that ends your turn must still contain how to connect, with the full link if you have one (text between tool calls may reach the user only as a summary), followed by your first question for the next stage.
 
 ## 4. Pick the stage
 
@@ -50,7 +50,7 @@ What the user asks for decides first:
 | a new idea: "I want to make…", "an app so people can…" | `bazaar-scope` |
 | "how should it look", mockups, a style | `bazaar-design` |
 | "add a feature", "change how it works", "run it" | `bazaar-build` |
-| "put it online", "publish" | `bazaar-deploy` |
+| "put it online", "publish", "undo the last update" | `bazaar-deploy` |
 | something's broken: "can't log in", "doesn't show up", an error | `bazaar-debug` |
 | data or access: add, export or delete records, give or remove access, share links | `bazaar-console` |
 
@@ -76,8 +76,8 @@ Say in one line which stage you're starting and why, and pass on the dev mode. T
 - Static apps only: no backend. Share only through Bazaar permissions, share links, groups, or team and org data.
 - Summarize every grant or share link you create in plain words.
 - Get a yes before anything public: publishing the site, creating a GitHub repo, pushing, turning on Pages.
-- Tokens go only through the `bazaar_connect` page, never the chat.
-- Cloud sessions are best-effort; v1 targets the Claude desktop app and Claude Code on the user's own computer.
+- Connecting happens on Bazaar's own page (`bazaar-connect`); passwords and tokens never go through the chat.
+- Best on the user's own computer (Claude Code, the Claude desktop app, Codex). In a cloud session the Bazaar tools work, but the test copy's links don't open in the user's browser, and publishing to Bazaar's hosting needs a session on their computer.
 
 ## References
 

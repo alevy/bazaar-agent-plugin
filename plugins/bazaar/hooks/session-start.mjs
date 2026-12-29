@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SessionStart hook: tells Claude which kind of environment this Bazaar session runs in, so the
+// SessionStart hook: tells the agent (Claude Code or Codex) which kind of environment this Bazaar session runs in, so the
 // skills know whether a local Node toolchain can be used.
 //
 // Remote marker: CLAUDE_CODE_REMOTE="true" (also accepted: "1", any case) is "true in remote web
@@ -14,11 +14,9 @@
 // "SessionStart decision control"). Never prints an env value, never touches the network, always
 // exits 0.
 //
-// Local testing (the bazaar-dev mock) needs Node.js 24 or newer. The hook runs on the `node`
+// Local testing (bazaar-dev, `bzr mcp --dev`) needs Node.js 24 or newer. The hook runs on the `node`
 // found on PATH (hooks.json), the same one local testing would use, so an older major gives
 // "unknown (node too old for local testing)", which the skills treat as cloud without asking.
-//
-// Test-only override: BAZAAR_EVAL_FORCE_ENV=local|remote|unknown, honoured ONLY when BAZAAR_EVAL=1.
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,8 +37,6 @@ function onPath(cmd, path) {
 }
 
 export function classify(env, nodeMajor) {
-  const forced = env.BAZAAR_EVAL_FORCE_ENV;
-  if (env.BAZAAR_EVAL === "1" && ["local", "remote", "unknown"].includes(forced)) return [forced, "forced by the eval harness"];
   if (["true", "1"].includes(String(env.CLAUDE_CODE_REMOTE ?? "").toLowerCase())) return ["remote", "cloud session marker present"];
   if (onPath("node", env.PATH) && onPath("npx", env.PATH)) {
     if (nodeMajor < MIN_NODE_MAJOR) return ["unknown", "node too old for local testing"];

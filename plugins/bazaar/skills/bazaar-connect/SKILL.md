@@ -1,52 +1,52 @@
 ---
 name: bazaar-connect
-description: Use when Bazaar isn't connected yet, a Bazaar tool says the connection is missing or expired, the user asks to connect or log in to Bazaar, has trouble with the token page, offers to paste or send a token in chat, or when a Bazaar app is about to be deployed and the publishing login (surge.sh, or GitHub for GitHub Pages) hasn't been checked.
+description: Use when Bazaar isn't connected yet, a Bazaar tool says the connection is missing or expired, the Bazaar tools are missing or ask for authentication, the user asks to connect or log in to Bazaar, connects as the wrong account, or offers to paste a token or password in chat.
 ---
 
 # Connecting to Bazaar
 
-The Bazaar tools act as the user through their Bazaar login token. The token works like a password, so it goes in exactly one place: the small page on this computer that `bazaar_connect` opens. **It never goes through the chat.**
+The Bazaar tools come from Bazaar's own server, `https://cloud.bzr.dev/mcp`. The user connects once: their browser opens a Bazaar page, they log in and press **Allow**. **No password or token ever goes through the chat**, and you can't press Allow for them.
 
-## Connect: exact order
+Scope and design need no connection, nor does building on the local test copy. If you came here from one of those, say how to connect and carry on with their first question instead of waiting.
 
-1. Call `bazaar_connect` with no arguments.
-2. **Send the user a visible message now, before any other tool call.** Write it as normal reply text, not in your thinking: the user can't see your thinking, and the waits below take minutes while the page closes after about 5. The message holds the link from the result and, for a non-technical user, these two lines:
-   > Bazaar needs your login token: a long secret string your browser keeps after you log in to Bazaar.
-   > The page shows how to copy it (log in, open the browser's Console, type `copy(localStorage.token)`) and has a box to paste it into. It never goes through this chat.
+## Connect
 
-3. Then call `bazaar_connect` with `waitSeconds: 30`: a short first wait, so the link reaches the user quickly. It returns as soon as the token arrives.
-   - Still waiting after this short wait: if your message from step 2 isn't in the conversation yet, **send it now**, before the next call. Then wait with `waitSeconds: 120`.
-   - `Connected as …`: say so in one line and go back to what the user was doing.
-   - Still waiting after the 120-second wait: stop waiting (**at most two waits** in all). In reply text, say the page is still open, **write the full link out again** with the two lines from step 2 (they may not have seen them yet), and ask them to tell you when they've pasted the token. Then, in the same reply, go back to the skill that brought you here and continue: scope and design don't need Bazaar (for a new idea, ask your first question about the app).
-   - Failed (token rejected, or the page timed out): the tool opened a new page. Show the new link as text first, then wait once more.
-   - `checking`: call again after a moment.
-4. When the user says they're done, call `bazaar_connect` to confirm.
+1. Check first: `bazaar_whoami`. If it answers, say "You're connected to Bazaar as <name>" and go back to what the user was doing.
+2. Otherwise, start it the way this app does it. If you have a tool for it (a `bazaar` authenticate tool, or `bazaar_connect`), call it and show the user the link it returns as normal reply text. If not, tell the user the one step for their app:
 
-## A token pasted in chat, or offered
+   | App | What they do |
+   |---|---|
+   | Claude Code (command line) | type `/mcp`, pick **bazaar**, then **Authenticate** |
+   | Claude desktop app, claude.ai | Settings, then Connectors: find **Bazaar** and press **Connect**. Not there: add a custom connector with the address `https://cloud.bzr.dev/mcp` |
+   | Codex | run `codex mcp login bazaar` in a terminal (in the chat box: `! codex mcp login bazaar`), then start a new session if the tools don't appear |
 
-Don't use it. Don't pass it to any tool, repeat it, save it, or ask for it. No Bazaar tool takes a token.
+3. Say what the page asks: to see and manage their apps, and those apps' data and sharing. They can allow all apps or only some.
+4. When they say they're done, call `bazaar_whoami` and confirm who they're connected as.
 
-Say why, and what to do now:
-> Please don't send your token here. The chat is kept in the conversation, and the token works like a password. It goes only into the connect page. Since this one has been shared, treat it as exposed: log out of cloud.bzr.dev and log back in to get a fresh one, and paste that into the page.
+The connection can be ended anytime on cloud.bzr.dev under **Account → Connected tools**. It also ends when it's unused for a while; then connect again the same way.
 
-Then follow **Connect** again from step 1: a fresh link shown as text first, then the waits.
+`bazaar-dev` (the test copy) needs no connection. Its `bazaar_whoami` shows a test person, not the real account.
 
-## The page won't work
+**Publishing has its own login.** Putting an app online uses Bazaar's command-line tool, which asks once for its own Allow; `bazaar:bazaar-deploy` handles it when it gets there. Being connected here doesn't cover it, and it isn't needed before.
 
-In one reply: get a fresh link (`bazaar_connect`), show it, give the copy steps as a short numbered list (even if you gave them before), and ask what they see. For specific problems (no window, page not loading, Safari or Firefox, token rejected, Claude running elsewhere), see [troubleshooting.md](troubleshooting.md). Don't offer terminal workarounds to a non-technical user.
+## A token or password pasted in chat, or offered
 
-Never read, write or suggest editing anything under `~/.config/bazaar-mcp/`, and never suggest creating a credentials file by hand.
+Don't use it. Don't pass it to any tool, repeat it, save it, or ask for it. No Bazaar tool takes one.
 
-## Publishing login (only when deploy is next)
+> Please don't send passwords or tokens here: the chat is kept, and they work like a key to your account. You only need to press Allow on Bazaar's page. Since this one has been shared, treat it as exposed: on cloud.bzr.dev, end it under Account → Connected tools (or log out, if you copied it from the browser).
 
-Check this only when the next step is publishing. The default host is surge.sh: run `npx --yes surge whoami < /dev/null`.
-- It prints an email: logged in; name it in one line.
-- Not logged in: ask the user to type `! npx surge login --browser` in this chat box (the `!` runs it on their computer). It opens their browser to sign in or make a free account with an email.
-- `npx` can't reach the internet (sandboxed session): say publishing will need the user to run the surge commands with `!` themselves, and carry on.
+Then follow **Connect**.
 
-Only when the app goes on GitHub Pages (the user asked for it, or it's already there), check GitHub instead. Run `gh auth status`:
-- Logged in: name the GitHub account in one line.
-- Not logged in: ask the user to type `! gh auth login` in this chat box (the `!` runs it on their computer) and pick "GitHub.com", then "Login with a web browser".
-- `gh` not found: GitHub's command-line tool isn't installed. Don't send them to `gh auth login`. Explain that publishing needs this one-time install, point them to https://cli.github.com (Mac with Homebrew: `brew install gh`), and offer to continue the rest now and come back to it before publishing.
+## When it doesn't work
 
-Never ask for a surge or GitHub password or token in chat.
+| Problem | What to do |
+|---|---|
+| No Bazaar tools at all | The plugin was just installed: restart the app or start a new session. Still none: see the table above for adding the server. |
+| No browser window opened | Show the link again; they can copy it into the browser's address bar. |
+| The browser can't open a `127.0.0.1` or `localhost` page after Allow | Claude or Codex runs on another machine than the browser. Connect from the app on their own computer, or in claude.ai through Connectors. |
+| "Your account is on <server>" | Their account lives on another Bazaar server: the connection must use the address that message names, instead of `https://cloud.bzr.dev/mcp`. |
+| An app is missing, or "App does not exist" | They allowed only some apps. Under Account → Connected tools they can add it. |
+| Connected as the wrong person | Disconnect in the same place they connected, log out of cloud.bzr.dev in the browser, and connect again. |
+| A company or cloud network blocks `cloud.bzr.dev` | Say so; whoever manages that network or environment has to allow it. |
+
+Never read or edit credentials files (`~/.config/bazaar/`, or the app's own), and never suggest creating one by hand.

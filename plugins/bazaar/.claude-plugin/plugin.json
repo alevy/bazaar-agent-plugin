@@ -1,5 +1,7 @@
 {
   "name": "bazaar",
-  "version": "0.3.2",
-  "description": "Build and manage Bazaar (bzr.dev) apps, data and sharing with Claude."
+  "version": "0.4.0",
+  "author": { "name": "Bazaar", "url": "https://bzr.dev" },
+  "description": "Design, build, publish and look after Bazaar (bzr.dev) apps: skills plus the Bazaar MCP server.",
+  "homepage": "https://bzr.dev"
 }

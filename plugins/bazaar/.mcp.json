@@ -2,7 +2,7 @@
   "mcpServers": {
     "bazaar": {
       "type": "http",
-      "url": "https://cloud.bzr.dev/mcp"
+      "url": "https://api.bzr.dev/mcp"
     },
     "bazaar-dev": {
       "command": "npx",

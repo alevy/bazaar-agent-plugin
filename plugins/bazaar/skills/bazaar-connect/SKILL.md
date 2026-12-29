@@ -5,7 +5,7 @@ description: Use when Bazaar isn't connected yet, a Bazaar tool says the connect
 
 # Connecting to Bazaar
 
-The Bazaar tools come from Bazaar's own server, `https://cloud.bzr.dev/mcp`. The user connects once: their browser opens a Bazaar page, they log in and press **Allow**. **No password or token ever goes through the chat**, and you can't press Allow for them.
+The Bazaar tools come from Bazaar's own server, `https://api.bzr.dev/mcp`. The user connects once: their browser opens a Bazaar page, they log in and press **Allow**. **No password or token ever goes through the chat**, and you can't press Allow for them.
 
 Scope and design need no connection, nor does building on the local test copy. If you came here from one of those, say how to connect and carry on with their first question instead of waiting.
 
@@ -17,7 +17,7 @@ Scope and design need no connection, nor does building on the local test copy. I
    | App | What they do |
    |---|---|
    | Claude Code (command line) | type `/mcp`, pick **bazaar**, then **Authenticate** |
-   | Claude desktop app, claude.ai | Settings, then Connectors: find **Bazaar** and press **Connect**. Not there: add a custom connector with the address `https://cloud.bzr.dev/mcp` |
+   | Claude desktop app, claude.ai | Settings, then Connectors: find **Bazaar** and press **Connect**. Not there: add a custom connector with the address `https://api.bzr.dev/mcp` |
    | Codex | run `codex mcp login bazaar` in a terminal (in the chat box: `! codex mcp login bazaar`), then start a new session if the tools don't appear |
 
 3. Say what the page asks: to see and manage their apps, and those apps' data and sharing. They can allow all apps or only some.
@@ -42,11 +42,12 @@ Then follow **Connect**.
 | Problem | What to do |
 |---|---|
 | No Bazaar tools at all | The plugin was just installed: restart the app or start a new session. Still none: see the table above for adding the server. |
+| "resource … does not match", or "issuer does not match" | The server was added as `https://cloud.bzr.dev/mcp`, which sends logins to `api.bzr.dev`. Use `https://api.bzr.dev/mcp`. |
 | No browser window opened | Show the link again; they can copy it into the browser's address bar. |
 | The browser can't open a `127.0.0.1` or `localhost` page after Allow | Claude or Codex runs on another machine than the browser. Connect from the app on their own computer, or in claude.ai through Connectors. |
-| "Your account is on <server>" | Their account lives on another Bazaar server: the connection must use the address that message names, instead of `https://cloud.bzr.dev/mcp`. |
+| "Your account is on <server>" | Their account lives on another Bazaar server: the connection must use the address that message names, instead of `https://api.bzr.dev/mcp`. |
 | An app is missing, or "App does not exist" | They allowed only some apps. Under Account → Connected tools they can add it. |
 | Connected as the wrong person | Disconnect in the same place they connected, log out of cloud.bzr.dev in the browser, and connect again. |
-| A company or cloud network blocks `cloud.bzr.dev` | Say so; whoever manages that network or environment has to allow it. |
+| A company or cloud network blocks `api.bzr.dev` | Say so; whoever manages that network or environment has to allow it. |
 
 Never read or edit credentials files (`~/.config/bazaar/`, or the app's own), and never suggest creating one by hand.

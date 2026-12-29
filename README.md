@@ -41,11 +41,11 @@ Then start a new session.
 
 ### Only the MCP server, without the skills
 
-Any MCP client that supports remote servers with OAuth can use `https://cloud.bzr.dev/mcp`:
+Any MCP client that supports remote servers with OAuth can use `https://api.bzr.dev/mcp`:
 
 ```
-claude mcp add --transport http bazaar https://cloud.bzr.dev/mcp
-codex mcp add bazaar --url https://cloud.bzr.dev/mcp
+claude mcp add --transport http bazaar https://api.bzr.dev/mcp
+codex mcp add bazaar --url https://api.bzr.dev/mcp
 ```
 
 On claude.ai: Settings, Connectors, add a custom connector with that address.
@@ -65,7 +65,7 @@ Nothing there is real, and it's gone when the test copy stops. It doesn't come a
 
 ## Cloud sessions
 
-When Claude or Codex runs on another machine, the Bazaar tools, scoping, design and building work, against your real account. The test copy's links don't open in your browser, and publishing to Bazaar's hosting needs a session on your own computer. A cloud environment's network settings must allow `cloud.bzr.dev`.
+When Claude or Codex runs on another machine, the Bazaar tools, scoping, design and building work, against your real account. The test copy's links don't open in your browser, and publishing to Bazaar's hosting needs a session on your own computer. A cloud environment's network settings must allow `api.bzr.dev`.
 
 ## What's in here
 

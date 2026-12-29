@@ -1,1 +1,12 @@
-{"mcpServers":{"bazaar":{"command":"node","args":["${CLAUDE_PLUGIN_ROOT}/mcp/dist/server.js"],"env":{}},"bazaar-dev":{"command":"node","args":["${CLAUDE_PLUGIN_ROOT}/mcp/dist/server.js"],"env":{"BAZAAR_DEV":"1"}}}}
+{
+  "mcpServers": {
+    "bazaar": {
+      "type": "http",
+      "url": "https://api.bzr.dev/mcp"
+    },
+    "bazaar-dev": {
+      "command": "npx",
+      "args": ["-y", "@bzr/bazaar-cli", "mcp", "--dev"]
+    }
+  }
+}

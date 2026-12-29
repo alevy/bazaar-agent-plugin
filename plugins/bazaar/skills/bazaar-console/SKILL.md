@@ -10,8 +10,8 @@ Bazaar's console tools let you read and change an app's data and its access rule
 ## Live app or test copy
 
 Two sets of Bazaar tools may be loaded:
-- **the live app**: the real Bazaar (`mcp__plugin_bazaar_bazaar__…`). This is the **default**.
-- **the test copy**: a pretend Bazaar on this computer with test people, for apps built in local mode (`devMode: "local"` in `bazaar.json`). Its tools are `mcp__plugin_bazaar_bazaar-dev__…`, described "Test copy (local mock)". Its data lasts until it stops or the Claude session ends.
+- **the live app**: the real Bazaar (the `bazaar` server's tools). This is the **default**.
+- **the test copy**: a pretend Bazaar on this computer with test people, for apps built in local mode (`devMode: "local"` in `bazaar.json`). Its tools are the `bazaar-dev` server's, described "Test copy (local mock)". Its data lasts until it stops or the Claude session ends.
 
 Pick per request:
 - **Test copy** when the user says so: "on my test copy", "in testing", "locally", "as Dana" or another test person's name, "as Sam would see it". Also when `devMode` is `"local"` and `appId` is empty: there is no live app yet, so the test copy is the only one (say so).
@@ -50,10 +50,10 @@ On the test copy:
 
 ## Exporting
 
-`collection_export` writes a file on this computer and returns only the count and path.
+The test copy has `collection_export`, which writes a file on this computer and returns only the count and path. The live app's tools usually don't (Bazaar's server can't write to this computer): page through `collection_query` (`limit` 500, `offset`, a fixed `orderBy`) and write the file yourself, then check that the number of records matches. That sends every record through this conversation, so for more than about 500, say so and ask first. For big or regular exports from the live app, offer the local version of the live tools, which has `collection_export`: `claude mcp add bazaar-local -- npx -y @bzr/bazaar-cli mcp` (Codex: `codex mcp add bazaar-local -- npx -y @bzr/bazaar-cli mcp`), then a new session.
 - The path must be **absolute** (or start with `~`). Ask where to save it, offering a default: `~/Downloads/<app>-<collection>.csv`. In a sandboxed session where the home folder isn't writable, ask for a folder you can write to; don't use a relative path.
 - Format: CSV for spreadsheets, JSON otherwise. Use `filter` to export only part.
-- If the file exists, the tool refuses. Ask before passing `overwrite: true`.
+- If the file exists, ask before replacing it (`collection_export` refuses unless `overwrite: true`).
 - Tell the user the full path afterwards.
 
 ## Sharing
@@ -89,4 +89,4 @@ You can't see other users' private data: not their lists, not their other apps. 
 
 - Act only as the signed-in user, on apps from `apps_list`; on the test copy, as a test person, on its test app.
 - Static-app rules hold: sharing happens only through grants, share links, groups, or team/org data.
-- Tokens never go through chat; connection problems go to `bazaar-connect`.
+- Passwords and tokens never go through chat; connection problems go to `bazaar-connect`.

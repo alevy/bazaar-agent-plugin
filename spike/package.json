@@ -1,7 +1,0 @@
-{
-  "name": "bzrai-spike",
-  "private": true,
-  "type": "module",
-  "scripts": { "spike": "node spike.mjs" },
-  "dependencies": { "socket.io-client": "^4.8.1" }
-}

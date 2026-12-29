@@ -1,12 +1,14 @@
 {
   "name": "bazaar-claude",
-  "description": "Claude plugins for building and managing Bazaar (bzr.dev) apps.",
   "owner": { "name": "Bazaar" },
+  "metadata": {
+    "description": "Build, publish and manage Bazaar (bzr.dev) apps with Claude or Codex."
+  },
   "plugins": [
     {
       "name": "bazaar",
       "source": "./plugins/bazaar",
-      "description": "Build and manage Bazaar (bzr.dev) apps, data and sharing with Claude."
+      "description": "Design, build, publish and look after Bazaar (bzr.dev) apps: skills plus the Bazaar MCP server."
     }
   ]
 }

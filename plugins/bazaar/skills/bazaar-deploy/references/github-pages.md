@@ -1,6 +1,6 @@
 # Putting a Bazaar app on GitHub Pages
 
-Use this only when the user asks for GitHub Pages (or a GitHub repo for the site), or the app is already on it (`host: "github-pages"`, or `pagesUrl` set). The default host is surge.sh (the skill's main page).
+Use this only when the user asks for GitHub Pages (or a GitHub repo for the site), or the app is already on it (`host: "github-pages"`, or `pagesUrl` set). The default is Bazaar's own hosting (the skill's main page).
 
 The site is built by a GitHub Actions workflow on every push to `main`. **Creating the GitHub repo, pushing and turning on Pages all need an explicit yes in this conversation**, as described in the skill's main page.
 
@@ -10,7 +10,7 @@ Every GitHub Pages project site of one account lives at the **same address** (`h
 
 So, before asking (section 1), check and say:
 - Does this account already have, or plan, another Bazaar app on `<owner>.github.io`? (Look for other `bazaar.json` projects the user mentions; if unsure, ask in the same question.)
-- If yes or unsure: recommend surge.sh instead (each app gets its own address, free), or a **custom domain** for this site (e.g. `dinner.example.com`), which GitHub Pages supports: https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site. With a custom domain, the site URL is `https://<that domain>/` and the base path is `/`.
+- If yes or unsure: recommend Bazaar's own hosting instead (each app gets its own address), or a **custom domain** for this site (e.g. `dinner.example.com`), which GitHub Pages supports: https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site. With a custom domain, the site URL is `https://<that domain>/` and the base path is `/`.
 - If they still want plain `<owner>.github.io/<repo>/`, go ahead and note the risk in the hand-over.
 
 ## 0. Checks, without changing anything
@@ -19,7 +19,7 @@ So, before asking (section 1), check and say:
 2. **GitHub login.** Run `gh auth status`.
    - Logged in: note the account. Get the owner name with `gh api user --jq .login`.
    - `gh` reports not logged in: ask the user to type `! gh auth login` in this chat box (the `!` runs it on their computer), then pick "GitHub.com" and "Login with a web browser". Wait for them. **Never ask for a GitHub password or token, and never run the login yourself with a token.**
-   - `gh: command not found`: GitHub's command-line tool isn't installed. Explain that publishing to GitHub needs a one-time install from https://cli.github.com (on a Mac with Homebrew: `brew install gh`), then the login above, and that surge.sh needs neither. Stop here until they choose.
+   - `gh: command not found`: GitHub's command-line tool isn't installed. Explain that publishing to GitHub needs a one-time install from https://cli.github.com (on a Mac with Homebrew: `brew install gh`), then the login above, and that Bazaar's own hosting needs neither. Stop here until they choose.
 3. **Git and remote.** Run `git status --short` and `git remote -v`.
    - Not a git repo yet: fine. You'll run `git init -b main` after the yes.
    - No `origin`: you'll create a new repo.
@@ -53,7 +53,7 @@ Say each step in one line as you go. Run `git`, `gh` and `curl` as separate comm
 Everything goes into **one commit and one push**, so there is exactly one deploy to wait for.
 
 1. **Workflow file.** Read `pages.yml` from this skill's folder with the Read tool and create `.github/workflows/pages.yml` with the Write tool, unchanged (Write makes the folders; don't use `mkdir` or `cp`). For a user site or a custom domain, change its `BASE_PATH` line to `BASE_PATH: /`.
-2. **Register the site URL with Bazaar.** (From the local test copy: do the steps in the main page's "From the local test copy" instead, then go on with 3.) Make one `apps_update` call on the `appId` from `bazaar.json` with `addRedirectUris: ["<site URL>"]` (keep `http://localhost:<devPort>`) and `url: "<site URL>"`. Check that the result lists it.
+2. **Register the site URL with Bazaar.** (From the local test copy: do the steps in the main page's "From the local test copy" first; they create the app this needs.) Make one `apps_update` call on the `appId` from `bazaar.json` with `addRedirectUris: ["<site URL>"]` (keep `http://localhost:<devPort>`) and `url: "<site URL>"`. Check that the result lists it.
 3. **Save it locally.** In `bazaar.json` set `"host": "github-pages"` and `"siteUrl": "<site URL>"`.
 4. **Commit.** If it isn't a git repo yet, run `git init -b main`. Run `git status --short` and look at what would go public. If anything is unexpected, such as `.env` files, keys, credentials, exports of real data or big binaries, name it, leave it out (add it to `.gitignore`) and mention it. Leave `docs/` out too if the user asked. Then `git add` the app's files and commit ("Publish with GitHub Pages"). The workflow deploys from `main`. If the branch has another name, run `git branch -M main`.
 5. **Create the repo, turn on Pages, then push.** Pages goes on before the push, so the first run can deploy.
@@ -78,4 +78,8 @@ A repo named exactly `<owner>.github.io` is served at `https://<owner>.github.io
 
 ## Already on GitHub Pages
 
-Changes go online with a push to `main`, which needs the user's yes. Login failing on the live site: check `apps_get` for the site URL in the redirect URIs (with the trailing slash) and as `url`; fix with `apps_update`, or use `bazaar:bazaar-debug`.
+Changes go online with a push to `main`, which needs the user's yes.
+
+**Shared address:** if the address is `https://<owner>.github.io/<repo>/` (not a custom domain), say in a line that it shares its address with every other Pages site of that account. If the user reports wrong or missing data, being logged out, or has another Bazaar app on that account, name it as the likely cause. **Offer to move it to Bazaar's hosting** (its own address): see "Moving an app to Bazaar's hosting" in [other-hosts.md](other-hosts.md).
+
+Login failing on the live site: check `apps_get` for the site URL in the redirect URIs (with the trailing slash) and as `url`; fix with `apps_update`, or use `bazaar:bazaar-debug`.

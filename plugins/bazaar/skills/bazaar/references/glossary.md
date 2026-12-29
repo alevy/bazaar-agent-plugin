@@ -24,7 +24,8 @@ For explaining things to someone who is not a developer. Use these definitions a
 - **Mock**: a pretend Bazaar used only by automated tests, so tests never touch real data.
 - **Build**: turning the source code into the final set of website files.
 - **Deploy**: putting the finished site on the internet so other people can open it.
-- **surge.sh**: a free host for static sites; each app gets its own address like https://name.surge.sh/.
+- **Bazaar hosting**: Bazaar puts your finished site on the internet too; each app gets its own address, like https://name-ab3cd.bzr-apps.dev/.
+- **surge.sh**: another free host for static sites, with addresses like https://name.surge.sh/.
 - **Own address (origin)**: the `https://host` part of a web address. Browsers keep saved logins per address, so each Bazaar app needs its own; apps sharing one overwrite each other's login.
 - **Repository (repo)**: a project folder with a full history of changes, stored on GitHub.
 - **GitHub**: a website that stores repos and can publish sites from them.
@@ -34,8 +35,10 @@ For explaining things to someone who is not a developer. Use these definitions a
 - **Push**: sending your saved snapshots up to GitHub. Pushing to a public repo makes the code visible to everyone.
 - **Public vs private repo**: public means anyone can read the code; private means only people you invite. The deployed website is public either way.
 - **Base path**: the extra folder name in a Pages address (`/repo/`) that the site needs to know about to find its files.
-- **Token (dashboard token)**: a long secret string proving you are logged in. It is entered only on the local connect page and never typed in chat.
-- **MCP server / tools**: the add-on that lets Claude act on your Bazaar account (list apps, edit settings, look at your data) as you.
+- **Connecting (Allow)**: giving Claude or Codex access to your Bazaar account on Bazaar's own page. You can end it anytime under Account → Connected tools.
+- **Token**: a long secret string that proves who you are to a program. You never need to copy one or type one in chat.
+- **MCP server / tools**: the add-on that lets Claude or Codex act on your Bazaar account (list apps, edit settings, look at your data) as you.
+- **Command-line tool (`bzr`)**: Bazaar's small program that uploads your site. It asks for its own Allow once.
 - **Dry run**: showing what an action would do without doing it. Deletes and other destructive actions always get one first.
 - **Seed data**: sample records added so the app has something to show.
 - **Subscription (live updates)**: the app listens for changes so a screen updates by itself when someone edits.

@@ -2,14 +2,15 @@ import { BazaarApp } from "@bzr/bazaar";
 import config from "../bazaar.json";
 
 /**
- * In dev with the local test copy (a loopback VITE_BAZAAR_URI), use the page's own host name with
- * the test copy's port, so dana.localhost:5173 logs in at dana.localhost:<mock port>. Each test
- * person then has their own login on the test copy instead of all sharing one.
+ * In dev with the local test copy (a loopback VITE_BAZAAR_URI), log in at a host name of the page's
+ * own, so each test person keeps their own login on the test copy instead of all sharing one:
+ * dana.localhost:5173 logs in at dana.login.localhost:<mock port>. Not at dana.localhost: the test
+ * copy serves apps' published sites at <name>.localhost.
  */
 export function testCopyUri(configured: string, pageHost: string): string {
   const u = new URL(configured);
   if (u.hostname !== "127.0.0.1" && u.hostname !== "localhost") return configured;
-  u.hostname = pageHost;
+  u.hostname = pageHost.replace(/^([^.]+)\.localhost$/, "$1.login.localhost");
   return u.origin;
 }
 

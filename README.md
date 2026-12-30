@@ -53,9 +53,9 @@ On claude.ai: Settings, Connectors, add a custom connector with that address.
 ### What you need
 
 - A Bazaar account, to put an app online or to work with a live one. Trying an app on your own computer needs none.
-- [Node.js](https://nodejs.org) 24 or newer, to test on your computer and to publish.
+- [Node.js](https://nodejs.org) 24 or newer, to test on your computer, and to publish while Bazaar's server doesn't offer its publishing tool (`apps_deploy`) yet.
 
-Connecting opens Bazaar's own page, where you press **Allow**. Publishing asks once more, for the command-line tool that uploads the site. No password or token goes through the chat, and you can end either under **Account → Connected tools** on cloud.bzr.dev.
+Connecting opens Bazaar's own page, where you press **Allow**. Publishing uses the same connection when Bazaar's server offers the `apps_deploy` tool; until then it asks once more, for the command-line tool that uploads the site. No password or token goes through the chat, and you can end either under **Account → Connected tools** on cloud.bzr.dev.
 
 ## Testing as several people
 
@@ -65,7 +65,7 @@ Nothing there is real, and it's gone when the test copy stops. It doesn't come a
 
 ## Cloud sessions
 
-When Claude or Codex runs on another machine, the Bazaar tools, scoping, design and building work, against your real account. The test copy's links don't open in your browser, and publishing to Bazaar's hosting needs a session on your own computer. A cloud environment's network settings must allow `api.bzr.dev`.
+When Claude or Codex runs on another machine, the Bazaar tools, scoping, design and building work, against your real account. The test copy's links don't open in your browser, and publishing to Bazaar's hosting needs a session on your own computer until Bazaar's server offers `apps_deploy`. A cloud environment's network settings must allow `api.bzr.dev`.
 
 ## What's in here
 
